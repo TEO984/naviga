@@ -87,8 +87,10 @@ let map=null,mPos,mMeta,dita=0,pizzico=false,zoomMio=null,zoomK=-1,incrocio=fals
 function zoomGuida(v){const base=zoomMio??(v>22?14.2:15.6),g=giro;if(!guida||!g||g.fuori){incrocio=false;return base;}
  const m=g.M[g.k],p=g.M[g.k-1],d=m&&m.type!==8?m.s-g.s:1e9,A=g.aut[g.i],u=Math.max(v,6);
  incrocio=d<Math.max(120,u*(A?12:9))||!!p&&!p.salta&&p.type!==8&&g.s-p.s<30||incrocio&&d<Math.max(250,u*14);
+ // piu' ci si avvicina piu' si ingrandisce; appena svoltato resta vicina per 30 m
+ const q=!!p&&!p.salta&&p.type!==8&&g.s-p.s<30?0:d,vic=Math.max(0,Math.min(1,A?(400-q)/250:(160-q)/100));
  // se lo zoom e' stato cambiato a mano proprio a questo incrocio, comanda la mano
- return incrocio&&!(zoomMio!=null&&zoomK===g.k)?Math.max(base,A?16.2:17.3):base;}
+ return incrocio&&!(zoomMio!=null&&zoomK===g.k)?Math.max(base,A?16.2+.9*vic:17.3+vic):base;}
 try{
  map=new maplibregl.Map({container:'map',style:urlStile(scuro),center:[12.3,43.6],zoom:6,attributionControl:{compact:true}});
  map.on('styleimagemissing',e=>{if(!map.hasImage(e.id))map.addImage(e.id,{width:1,height:1,data:new Uint8Array(4)});});
