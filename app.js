@@ -262,7 +262,7 @@ async function caricaPoi(g){
   if((t==='r'||(A&&t==='f'))&&!dx)continue;            // area di servizio dell'altra carreggiata
   const p={t,g:q,n:x[3],s:g.S[m.i]+m.t*(g.S[m.i+1]-g.S[m.i]),d:m.d,dx,aut:!!A};
   if(t==='v'){if(!A||dx||m.d<15)g.velox.push({s:p.s,g:q,lim:x[4]});continue;}
-  if(t==='f'){p.self=x[4];p.serv=x[5];}else if(t!=='m'){p.h=x[4];p.pag=x[5];p.sca=t!=='p'&&x[6];p.cam=t==='p'&&x[6];}
+  if(t==='f'){p.self=x[4];p.serv=x[5];p.min=Math.min(x[4]||9,x[5]||9);p.q=x[7];}else if(t!=='m'){p.h=x[4];p.pag=x[5];p.sca=t!=='p'&&x[6];p.cam=t==='p'&&x[6];}
   ris.push(p);}
  ris.sort((a,b)=>a.s-b.s);g.poi=ris;g.velox.sort((a,b)=>a.s-b.s);g.velox=g.velox.filter((v,i,L)=>!i||v.s-L[i-1].s>60);}
 // deviazione vera: km in piu' per entrare e tornare sul percorso (conta sensi unici, spartitraffico e misure)
@@ -277,22 +277,22 @@ async function deviazioni(){const g=giro;if(calcolaDev||!g||!g.poi.length)return
  const av=g.poi.filter(p=>p.s>g.s+30&&p.t!=='m'),c=[];
  // per ogni tipo va avanti finche' ne trova uno comodo, entro 40 km
  for(const[t,n,max]of[['f',4,400],['d',2,10000],['c',2,10000],['p',5,800],['r',1,800]]){let k=0;for(const p of av){if(p.t!==t)continue;if(p.s>g.s+VICINO)break;if(p.dev!=null){if(p.dev<=max)break;continue;}if(p.dev===undefined){c.push(p);if(++k>=n)break;}}}
- c.push(...av.filter(p=>p.t==='f'&&p.self&&p.s<g.s+VICINO).sort((a,b)=>a.self-b.self).slice(0,4));
+ c.push(...av.filter(p=>p.t==='f'&&p.s<g.s+VICINO).sort((a,b)=>a.min-b.min).slice(0,4));
  let n=0;for(const p of new Set(c)){if(p.dev!==undefined)continue;await deviazione(g,p);n++;if(giro!==g||n>=6)break;}
  if(n&&giro===g){ultLista=0;aggiorna();}}finally{calcolaDev=false;}}
 setInterval(()=>{if(giro&&!document.hidden)deviazioni();},4000);
 const visibile=p=>p.t==='m'||(p.t==='d'?op.filtri.d:p.t==='r'?op.filtri.p:op.filtri[p.t]||(p.sca&&op.filtri.d));
 const titolo=p=>p.n||(p.cam?'Parcheggio per camper':NOMI[p.t]);
-function sotto(p){const a=[];if(p.t==='f')a.push(p.self?'self':'servito');else if(p.n)a.push(NOMI[p.t]);
+function sotto(p){const a=[];if(p.t==='f')a.push(p.self&&p.self<=(p.serv||9)?'self':'servito');else if(p.n)a.push(NOMI[p.t]);
  if(p.sca&&p.t!=='d')a.push('con scarico');
  if(p.dev>=90000)a.push('non raggiungibile');else if(p.dev>150)a.push('allunghi '+km(p.dev));else if(p.d>60&&p.dev==null)a.push('a '+km(p.d)+' dalla strada');else if(!p.aut&&p.t!=='m')a.push(p.dx?'a destra':'a sinistra');
  if(p.aut&&p.d>300)a.push('serve uscire');
  if(p.t==='p')a.push(p.h?'altezza '+String(p.h).replace('.',',')+' m':'altezza non verificata');return a.join(' · ');}
-const prezzo=p=>{const x=p.self||p.serv;return x?x.toFixed(3).replace('.',',')+' €':'';};
+const prezzo=p=>{const x=p.min??(p.self||p.serv);return x?x.toFixed(3).replace('.',',')+' €':'';};
 const riga=(p,i,eco)=>`<button class="r" data-i="${i}"><span class="b ${p.t}">${IC[p.t]}</span><span class="x"><span class="n" style="display:block">${esc(titolo(p))}</span><span class="s" style="display:block">${esc((eco?'il più economico · ':'')+sotto(p))}</span></span><span class="k">${km(vicinanza(p))}${p.t==='f'?`<small>${prezzo(p)}</small>`:''}</span></button>`;
 let elenco2=false;
 function aggiornaLista(){const g=giro,av=g.poi.map((p,i)=>({p,i})).filter(o=>o.p.s>g.s+30&&visibile(o.p)&&(!guida||o.p.s<g.s+VICINO));
- const fu=av.filter(o=>o.p.t==='f'&&o.p.s<g.s+VICINO&&o.p.self&&comodo(o.p,1500));const eco=fu.length>1?fu.reduce((a,b)=>b.p.self<a.p.self?b:a).i:-1;
+ const fu=av.filter(o=>o.p.t==='f'&&o.p.s<g.s+VICINO&&comodo(o.p,1500));const eco=fu.length>1?fu.reduce((a,b)=>b.p.min<a.p.min?b:a).i:-1;
  let l;if(tutti||(guida&&elenco2))l=av.slice(0,80);else{const v={};// per gasolio e parcheggi solo quelli davvero sulla strada; aree camper e scarichi anche fuori, con la deviazione scritta
   l=av.filter(o=>{const c=o.p.t==='r'?'p':o.p.t;if(v[c]||o.p.dev>10000)return false;if((c==='f'&&!comodo(o.p,400))||(c==='p'&&(!comodo(o.p,800)))) return false;return v[c]=1;});
   const e=av.find(o=>o.i===eco);if(e&&!l.includes(e)&&op.filtri.f){l.push(e);l.sort((a,b)=>a.p.s-b.p.s);}}
@@ -390,7 +390,7 @@ async function vai(x){if(x.viaggio){meta=x.viaggio.meta;via=x.viaggio.via;$('cer
 // ---------- dettaglio, opzioni ----------
 const foglio=h=>{$('foglio').innerHTML=h;$('foglio').hidden=false;};const chiudi=()=>$('foglio').hidden=true;
 function dettaglio(p){const h=[];
- if(p.t==='f'){h.push(`<p>Gasolio self: <b>${p.self?p.self.toFixed(3).replace('.',',')+' €':'non indicato'}</b> · servito: <b>${p.serv?p.serv.toFixed(3).replace('.',',')+' €':'non indicato'}</b></p><p>Prezzi del Ministero del ${esc(indice?indice.prezzi.split('-').reverse().join('/'):'')}</p>`);}
+ if(p.t==='f'){h.push(`<p>Gasolio self: <b>${p.self?p.self.toFixed(3).replace('.',',')+' €':'non indicato'}</b> · servito: <b>${p.serv?p.serv.toFixed(3).replace('.',',')+' €':'non indicato'}</b></p><p>Prezzo comunicato${p.q?' il '+esc(p.q.split('-').reverse().join('/')):' al Ministero'}</p>`);}
  if(giro&&p.s!=null)h.push(`<p>Ci arrivi tra <b>${km(vicinanza(p))}</b> · ${p.dev>=90000?'non raggiungibile con le misure di Osvaldo':p.dev>150?'andarci e tornare sulla strada allunga il viaggio di '+km(p.dev):p.d>60&&p.dev==null?'a '+km(p.d)+' dalla strada, in linea d\'aria':'lungo la strada'}${p.aut&&p.d>300?' · serve uscire dall\'autostrada':''}</p>`);
  if(p.pag!=null)h.push(`<p>${p.pag?'A pagamento':'Gratuito'}</p>`);if(p.sca)h.push('<p>Carico/scarico presente</p>');if(p.cam)h.push('<p>I camper sono ammessi</p>');
  if('ch'.includes(p.t)||p.t==='p')h.push(p.h?`<p>Altezza massima ${String(p.h).replace('.',',')} m</p>`:'<p class="w">Altezza non verificata: attenzione alle sbarre</p>');
@@ -409,6 +409,23 @@ const ingrandisci=d=>{if(!map)return;const z=Math.max(5,Math.min(19,(zoomMio??ma
 $('piu').onclick=()=>ingrandisci(.8);$('meno').onclick=()=>ingrandisci(-.8);
 $('centra').onclick=()=>{segui=true;zoomMio=null;if(guida){mostraPos(pos.g,pos.dir);aggiorna();}else if(pos&&map)map.easeTo({center:[pos.g[1],pos.g[0]],zoom:14});else msg('Aspetto la posizione dal GPS…');};
 if(map)map.on('moveend',()=>{$('centra').hidden=guida&&segui&&zoomMio==null;});
+
+// ---------- gasolio qui vicino (anche senza meta) ----------
+const LITRI=50,CONSUMO=.11; // pieno tipico e litri per km: servono solo a capire se conviene allungare
+async function gasolioVicino(){if(!pos){msg('Aspetto la posizione dal GPS…');return;}
+ foglio('<h2>Gasolio qui vicino</h2><p>Cerco i prezzi…</p>');const qui=pos.g;
+ try{if(!indice)indice=await(await fetch('p/indice.json')).json();const ci=new Set(indice.celle),ks=new Set();for(const a of[-.23,0,.23])for(const b of[-.32,0,.32]){const k=Math.floor((qui[0]+a)*2)+'_'+Math.floor((qui[1]+b)*2);if(ci.has(k))ks.add(k);}
+  let l=(await Promise.all([...ks].map(k=>cella(k).catch(()=>[])))).flat().filter(x=>x[0]==='f'&&!x[6]).map(x=>({t:'f',g:[x[1],x[2]],n:x[3],self:x[4],serv:x[5],min:Math.min(x[4]||9,x[5]||9),q:x[7],aria:dist(qui,[x[1],x[2]])})).filter(p=>p.aria<25000);
+  if(!l.length){foglio('<h2>Gasolio qui vicino</h2><p>Nessun distributore trovato entro 25 km, oppure manca la rete.</p><button class="btn" id="chi">Chiudi</button>');$('chi').onclick=chiudi;return;}
+  const costo=(p,m)=>p.min*LITRI+2*m/1000*CONSUMO*p.min;l.sort((a,b)=>costo(a,a.aria*1.3)-costo(b,b.aria*1.3));l=l.slice(0,20);
+  let veri=true;try{const da={lat:qui[0],lon:qui[1]};if(pos.dir!=null&&pos.v>3){da.heading=Math.round(pos.dir);da.heading_tolerance=60;}
+   const j=await valhalla('sources_to_targets',{sources:[da],targets:l.map(p=>({lat:p.g[0],lon:p.g[1]})),costing:'auto',costing_options:{auto:{...AUTO(),exclude_unpaved:false}},units:'kilometers'});j.sources_to_targets[0].forEach((x,i)=>{l[i].km=x.distance==null?null:x.distance*1000;l[i].min_=x.time;});l=l.filter(p=>p.km!=null&&p.km<30000);if(!l.length)throw 0;}catch(e){veri=false;l.forEach(p=>{p.km=p.aria*1.3;});}
+  l.sort((a,b)=>costo(a,a.km)-costo(b,b.km));const eco=l.reduce((a,b)=>b.min<a.min?b:a),top=l.slice(0,6);if(!top.includes(eco))top.push(eco);
+  if($('foglio').hidden)return;
+  foglio(`<h2>Gasolio qui vicino</h2><p>In ordine di convenienza, contando la strada per arrivarci.${veri?'':' Distanze stimate: manca la rete.'}</p>`+top.map((p,i)=>`<button class="r" data-g="${i}" style="padding-left:0;padding-right:0"><span class="b f">${IC.f}</span><span class="x"><span class="n" style="display:block">${esc(p.n)}</span><span class="s" style="display:block">${i===0?'conviene di più · ':p===eco?'prezzo più basso · ':''}${p.self&&p.self<=(p.serv||9)?'self':'servito'}${p.q?' · prezzo del '+esc(p.q.split('-').reverse().join('/')):''}</span></span><span class="k"><span style="color:var(--${i===0?'c':'f'})">${p.min.toFixed(3).replace('.',',')} €</span><small style="color:var(--tx2)">${km(p.km)}${p.min_?' · '+durata(p.min_*LENTO):''}</small></span></button>`).join('')+'<div class="g"><button class="btn sec" id="chi" style="grid-column:1/-1">Chiudi</button></div>');
+  $('chi').onclick=chiudi;document.querySelectorAll('[data-g]').forEach(b=>b.onclick=async()=>{chiudi();const p=top[b.dataset.g],x={n:p.n+' (gasolio)',s:'Distributore',g:p.g};if(!meta){await vai(x);if(giro)parti();return;}if(await cambiaTappe(()=>via.unshift(x)))msg('Prima passiamo dal distributore: '+p.n);});
+ }catch(e){foglio('<h2>Gasolio qui vicino</h2><p>Ricerca non riuscita: manca la rete?</p><button class="btn" id="chi">Chiudi</button>');$('chi').onclick=chiudi;}}
+$('gas').onclick=gasolioVicino;
 
 // ---------- batteria (sola lettura: qui non parte nessun comando) ----------
 const SVC='b011a000-0e5a-4d1d-9a6e-0a5a1d0b011a',DATI='b011a001-0e5a-4d1d-9a6e-0a5a1d0b011a';let dev=null,batT=0;
