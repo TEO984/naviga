@@ -49,11 +49,18 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:p
 #pref{display:flex;gap:8px;padding:10px 12px 0}#pref button{flex:1;height:42px;border-radius:12px;background:var(--mute);color:var(--tx2);font-weight:600;font-size:14px}#pref button.on{background:var(--blu);color:#fff}
 #avvisi{position:absolute;left:10px;right:10px;top:10px;z-index:3;display:flex;flex-direction:column;gap:7px;align-items:flex-start}.av{border-radius:12px;padding:9px 14px;font-size:17px;font-weight:700;color:#fff;box-shadow:0 1px 6px #0005}.vx{background:#111}.co{background:#B3261E}
 #vel{position:absolute;left:10px;bottom:104px;z-index:3;display:flex;align-items:center;gap:8px}.lim{width:62px;height:62px;border-radius:50%;background:#fff;color:#111;border:7px solid #D62828;font-size:23px;font-weight:800;display:flex;align-items:center;justify-content:center}.mia{background:var(--card);border-radius:14px;padding:6px 11px;font-size:11px;text-align:center;box-shadow:0 1px 6px #0005}.mia b{display:block;font-size:22px;line-height:1.1}.mia.troppo{background:#D62828;color:#fff}
+#mini{position:absolute;right:8px;top:8px;z-index:3;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.mi{display:flex;align-items:center;gap:7px;background:var(--card);border-radius:12px;padding:5px 9px 5px 5px;min-height:42px;box-shadow:0 1px 6px #0005;text-align:left}.mi b{display:block;font-size:15px;line-height:1.15}.mi small{font-size:12px;font-weight:600;color:var(--f)}.mi small.eco{color:var(--c)}.mi .b{width:30px;height:30px;border-radius:9px}.mi .b svg{width:18px;height:18px}
+.fab svg{width:24px;height:24px;display:block;margin:auto}
+.guida #avvisi{right:118px}.guida #man{min-height:54px}.guida #man svg{width:46px;height:46px}.guida #man .m{font-size:25px}.guida #man .t{font-size:16px}
+.guida #bat{padding:4px 9px;font-size:11px;min-height:0;bottom:10px}.guida #bat b{font-size:15px}.guida #vel{bottom:66px}.guida .fab{bottom:40px}.guida .lim{width:54px;height:54px;border-width:6px;font-size:20px}
+.guida #piede{padding:7px 12px 9px}.guida #piede .btn{padding:11px 14px;font-size:15px}
+@media(prefers-color-scheme:dark){.mi small.eco{color:#5DCAA5}.mi small,.r .k small{color:#F0997B}}
 .maplibregl-ctrl-attrib{font-size:10px}
 </style></head><body>
 <div id="alto"><div id="man" hidden></div><input id="cerca" type="search" placeholder="Dove andiamo?" autocomplete="off" enterkeyhint="search"></div>
 <div id="mw"><div id="map"></div><div id="ris" hidden></div><div id="msg" hidden role="status"></div>
-<div id="avvisi" hidden></div><div id="vel" hidden></div><button id="bat"><b>Batteria</b>tocca per collegare</button>
+<div id="mini" hidden></div><div id="avvisi" hidden></div><div id="vel" hidden></div><button id="bat"><b>Batteria</b>tocca per collegare</button>
 <div class="fab"><button id="voce" aria-label="Voce">Voce</button><button id="imp" aria-label="Impostazioni">Opzioni</button><button id="centra">Centra</button></div></div>
 <div id="basso" hidden><div id="pref" hidden></div><div id="alt" hidden></div><div id="lista"></div><div id="filtri"></div><div id="piede"></div></div>
 <div id="foglio" hidden></div>

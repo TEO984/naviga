@@ -50,6 +50,7 @@ try{
  let lt;map.on('touchstart',e=>{clearTimeout(lt);if(e.points.length===1)lt=setTimeout(()=>puntoLibero(e.lngLat),650);});['touchend','touchmove','touchcancel'].forEach(x=>map.on(x,()=>clearTimeout(lt)));
  map.on('contextmenu',e=>puntoLibero(e.lngLat));
 }catch(e){msg('La mappa non parte: '+e.message,0);}
+if(map&&window.ResizeObserver)new ResizeObserver(()=>map.resize()).observe($('mw'));
 function vuoto(){return{type:'FeatureCollection',features:[]};}
 function puntoLibero(l){dettaglio({t:'m',g:[l.lat,l.lng],n:'Punto sulla mappa',libero:true});}
 const el=h=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild;};
@@ -193,14 +194,16 @@ function sotto(p){const a=[];if(p.t==='f')a.push(p.self?'self':'servito');else i
  if(p.t==='p')a.push(p.h?'altezza '+String(p.h).replace('.',',')+' m':'altezza non verificata');return a.join(' · ');}
 const prezzo=p=>{const x=p.self||p.serv;return x?x.toFixed(3).replace('.',',')+' €':'';};
 const riga=(p,i,eco)=>`<button class="r" data-i="${i}"><span class="b ${p.t}">${IC[p.t]}</span><span class="x"><span class="n" style="display:block">${esc(titolo(p))}</span><span class="s" style="display:block">${esc((eco?'il più economico · ':'')+sotto(p))}</span></span><span class="k">${km(p.s-giro.s)}${p.t==='f'?`<small>${prezzo(p)}</small>`:''}</span></button>`;
+let elenco2=false;
 function aggiornaLista(){const g=giro,av=g.poi.map((p,i)=>({p,i})).filter(o=>o.p.s>g.s+30&&visibile(o.p));
  const fu=av.filter(o=>o.p.t==='f'&&o.p.s<g.s+60000&&o.p.self);const eco=fu.length>1?fu.reduce((a,b)=>b.p.self<a.p.self?b:a).i:-1;
- let l;if(tutti)l=av.slice(0,80);else{const v={};l=av.filter(o=>{const c=o.p.t==='r'?'p':o.p.t;if(v[c])return false;return v[c]=1;});
+ let l;if(tutti||(guida&&elenco2))l=av.slice(0,80);else{const v={};l=av.filter(o=>{const c=o.p.t==='r'?'p':o.p.t;if(v[c])return false;return v[c]=1;});
   const e=av.find(o=>o.i===eco);if(e&&!l.includes(e)&&op.filtri.f){l.push(e);l.sort((a,b)=>a.p.s-b.p.s);}}
+ $('mini').innerHTML=guida&&!elenco2?l.slice(0,6).map(o=>`<button class="mi" data-i="${o.i}" aria-label="${esc(titolo(o.p))}"><span class="b ${o.p.t}">${IC[o.p.t]}</span><span><b>${km(o.p.s-g.s)}</b>${o.p.t==='f'?`<small class="${o.i===eco?'eco':''}">${prezzo(o.p)}</small>`:''}</span></button>`).join(''):'';
  const L=$('lista'),y=L.scrollTop;L.className=tutti?'tutti':guida?'':'corta';
  L.innerHTML=l.length?l.map(o=>riga(o.p,o.i,o.i===eco)).join(''):'<div class="tit" style="padding-bottom:14px">Nessuna sosta con questi filtri</div>';L.scrollTop=y;}
-$('lista').onclick=e=>{const b=e.target.closest('[data-i]');if(b)dettaglio(giro.poi[b.dataset.i]);};
-function filtri(){$('filtri').innerHTML=['f','d','p','c'].map(t=>`<button class="${t} ${op.filtri[t]?'on':''}" data-f="${t}" aria-pressed="${!!op.filtri[t]}">${IC[t]}${CORTI[t]}</button>`).join('')+`<button data-f="tutti">${tutti?'Meno':'Tutti'}</button>`;}
+$('mini').onclick=$('lista').onclick=e=>{const b=e.target.closest('[data-i]');if(b)dettaglio(giro.poi[b.dataset.i]);};
+function filtri(){$('filtri').innerHTML=['f','d','p','c'].map(t=>`<button class="${t} ${op.filtri[t]?'on':''}" data-f="${t}" aria-pressed="${!!op.filtri[t]}">${IC[t]}${CORTI[t]}</button>`).join('')+(guida?'':`<button data-f="tutti">${tutti?'Meno':'Tutti'}</button>`);}
 $('filtri').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;if(b.dataset.f==='tutti')tutti=!tutti;else{op.filtri[b.dataset.f]=op.filtri[b.dataset.f]?0:1;salvaOp();}filtri();aggiornaLista();disegnaPoi();};
 
 // ---------- guida ----------
@@ -237,14 +240,16 @@ function avvisi(){const g=giro,A=g.aut[g.i],v=g.velox.find(x=>x.s>g.s-20),d=v?v.
  $('avvisi').innerHTML=h.join('');
  const l=g.lim[g.i],k=Math.round(pos.v*3.6);$('vel').innerHTML=(l?`<div class="lim">${l}</div>`:'')+`<div class="mia ${l&&k>l+3?'troppo':''}"><b>${k}</b>km/h</div>`;}
 let ultLista=0;
-function aggiorna(){const g=giro;$('basso').hidden=!g;$('vel').hidden=$('avvisi').hidden=!guida;mostraScelte();$('cerca').hidden=guida;$('man').hidden=!guida;$('imp').hidden=guida;$('centra').hidden=guida&&segui;if(!g)return;
+function aggiorna(){const g=giro;$('basso').hidden=!g;if(!g){document.body.classList.remove('guida');$('mini').hidden=true;}$('vel').hidden=$('avvisi').hidden=!guida;mostraScelte();$('cerca').hidden=guida;$('man').hidden=!guida;$('imp').hidden=guida;$('centra').hidden=guida&&segui;if(!g)return;
  if(guida){const m=prossima();$('man').innerHTML=freccia(m)+`<div><div class="m">${km(m.s-g.s)}</div><div class="t">${esc(m.instruction)}</div></div>`;}
  const rit=ritResta(g),resta=tempoResta(g)+rit,tr=g.traf?(rit>60?' · traffico +'+Math.round(rit/60)+' min':' · traffico regolare'):'';
- $('piede').innerHTML=`<div class="x"><b>${guida?'Arrivo '+ora(resta):durata(resta)}</b><br>${guida?'mancano '+km(g.tot-g.s)+' · '+durata(resta)+(rit>60?tr:''):km(g.tot)+(g.pedaggio?' · con pedaggio':' · senza pedaggio')+tr+'<br>'+salite(g)}</div>`+(guida?'<button class="btn sec" id="stop">Fine</button>':'<button class="btn sec" id="stop">Annulla</button><button class="btn" id="via">Parti</button>');
- $('stop').onclick=ferma;if($('via'))$('via').onclick=parti;
+ $('piede').innerHTML=`<div class="x"><b>${guida?'Arrivo '+ora(resta):durata(resta)}</b><br>${guida?'mancano '+km(g.tot-g.s)+' · '+durata(resta)+(rit>60?tr:''):km(g.tot)+(g.pedaggio?' · con pedaggio':' · senza pedaggio')+tr+'<br>'+salite(g)}</div>`+(guida?`<button class="btn sec" id="sos">${elenco2?'Mappa':'Soste'}</button><button class="btn sec" id="stop">Fine</button>`:'<button class="btn sec" id="stop">Annulla</button><button class="btn" id="via">Parti</button>');
+ $('stop').onclick=ferma;if($('sos'))$('sos').onclick=()=>{elenco2=!elenco2;ultLista=0;aggiorna();};
+ $('lista').hidden=$('filtri').hidden=guida&&!elenco2;$('mini').hidden=!guida||elenco2;document.body.classList.toggle('guida',guida);
+ if($('via'))$('via').onclick=parti;
  if(!guida||Date.now()-ultLista>2500){ultLista=Date.now();filtri();aggiornaLista();disegnaPoi();}}
 async function sveglio(){try{if(guida&&!document.hidden)wl=await navigator.wakeLock.request('screen');}catch(e){}}
-function parti(){guida=true;scelte=[giro];ultTraf=Date.now();disegna();segui=true;sveglio();ultLista=0;parla('Si parte');if(!sim)avanza();aggiorna();if(sim)simula();}
+function parti(){guida=true;elenco2=false;document.querySelectorAll('.maplibregl-compact-show').forEach(x=>{x.classList.remove('maplibregl-compact-show');x.removeAttribute('open');});scelte=[giro];ultTraf=Date.now();disegna();segui=true;sveglio();ultLista=0;parla('Si parte');if(!sim)avanza();aggiorna();if(sim)simula();}
 function ferma(){guida=false;meta=null;via=[];giro=null;scelte=[];tutti=false;calcolo++;if(sim&&sim.t){clearInterval(sim.t);sim.t=null;}try{wl&&wl.release();}catch(e){}wl=null;if(window.speechSynthesis&&!document.hidden){/* lascia finire la frase */}
  $('cerca').value='';disegna();aggiorna();if(map)map.easeTo({pitch:0,bearing:0,padding:{top:0,bottom:0,left:0,right:0}});}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){sveglio();if(!sim)collegaNoto();}else staccaBat();});
@@ -281,7 +286,7 @@ function dettaglio(p){const h=[];
 $('imp').onclick=()=>{foglio(`<h2>Opzioni</h2><label>Evita le salite ripide<input type="checkbox" id="o2" ${op.salite?'checked':''}></label><label>Evita le strade sterrate<input type="checkbox" id="o3" ${op.sterrate?'':'checked'}></label><label>Chiave traffico<input id="o4" type="text" autocomplete="off" placeholder="TomTom" value="${esc(op.tomtom)}"></label>${trafErr?`<p class="w">${esc(trafErr)}</p>`:''}<p>Misure usate: altezza 3,50 m, lunghezza 6,80 m, larghezza 2,50 m, peso 3,5 t.</p><p>L'app evita i divieti segnati sulla mappa. Se ne manca uno non lo sa: comandano sempre i cartelli.</p><p>Soste © OpenStreetMap${indice?' ('+esc(indice.soste)+')':''}, prezzi MIMIT.</p><div class="g"><button class="btn sec" id="pr">${sim?'Fine prova':'Prova da fermo'}</button><button class="btn" id="chi">Fatto</button></div>`);
  $('chi').onclick=()=>{const pr=JSON.stringify(op);op.salite=$('o2').checked;op.sterrate=!$('o3').checked;op.tomtom=$('o4').value.trim();const c=pr!==JSON.stringify(op);salvaOp();chiudi();if(c&&meta)calcola().then(k=>k&&inquadra());};
  $('pr').onclick=()=>{if(sim){sim=null;ferma();msg('Prova finita');}else{sim={v:25,s:0};msg('Prova: scegli una meta e premi Parti, il viaggio è finto',8);}chiudi();};};
-const mostraVoce=()=>$('voce').textContent=op.voce?'Voce sì':'Voce no';
+const mostraVoce=()=>{$('voce').innerHTML=I('<path d="M4 9v6h4l5 4V5L8 9z"/>'+(op.voce?'<path d="M16.500 8.500a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/>':'<path d="M17 9l5 6M22 9l-5 6"/>'));$('voce').setAttribute('aria-label',op.voce?'Voce accesa':'Voce spenta');};
 $('voce').onclick=()=>{op.voce=!op.voce;salvaOp();mostraVoce();if(op.voce)parla('Voce accesa');else if(window.speechSynthesis)speechSynthesis.cancel();};
 $('centra').onclick=()=>{segui=true;if(guida){mostraPos(pos.g,pos.dir);aggiorna();}else if(pos&&map)map.easeTo({center:[pos.g[1],pos.g[0]],zoom:14});else msg('Aspetto la posizione dal GPS…');};
 if(map)map.on('moveend',()=>{$('centra').hidden=guida&&segui;});
