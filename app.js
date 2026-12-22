@@ -49,7 +49,8 @@ try{
   map.addLayer({id:'via0',type:'line',source:'via',paint:{'line-color':'#fff','line-width':11},layout:{'line-cap':'round','line-join':'round'}});
   map.addLayer({id:'via1',type:'line',source:'via',paint:{'line-color':'#2F80ED','line-width':7},layout:{'line-cap':'round','line-join':'round'}});
   map.addLayer({id:'code',type:'line',source:'code',paint:{'line-color':'#D62828','line-width':7},layout:{'line-cap':'round','line-join':'round'}});
-  map.addLayer({id:'poi',type:'circle',source:'poi',paint:{'circle-radius':['interpolate',['linear'],['zoom'],8,4,14,10],'circle-stroke-width':2,'circle-stroke-color':'#fff','circle-color':['match',['get','t'],'f','#B4461F','d','#1B7FA8','c','#0F6E56','m','#7A3E9D','v','#111','#2B56B8']}});
+  map.addLayer({id:'poi',type:'circle',source:'poi',paint:{'circle-radius':['interpolate',['linear'],['zoom'],8,2.5,11,5,14,10],'circle-stroke-width':['interpolate',['linear'],['zoom'],8,.5,12,2],'circle-stroke-color':'#fff','circle-color':['match',['get','t'],'f','#B4461F','d','#1B7FA8','c','#0F6E56','m','#7A3E9D','v','#111','#2B56B8']}});
+  map.addLayer({id:'code0',type:'line',source:'code',paint:{'line-color':'#fff','line-width':13},layout:{'line-cap':'round','line-join':'round'}},'code');map.setPaintProperty('code','line-width',9);map.moveLayer('code0');map.moveLayer('code');
   map.on('click','poi',e=>{const p=giro&&giro.poi[e.features[0].properties.i];if(p)dettaglio(p);});
   disegna();
  });
