@@ -33,24 +33,34 @@ const leggibile=t=>t.replace(/\b([1-9])a uscita/g,(_,n)=>ORD[n]+' uscita').repla
 const vociIt=()=>window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^it/i.test(v.lang)):[];
 const voceScelta=()=>{const l=vociIt();return l.find(v=>v.voiceURI===op.vociURI)||null;};
 if(window.speechSynthesis)speechSynthesis.getVoices();
-// Android abbassa o mette in pausa musica e podcast solo se un'altra app "suona": la sintesi vocale di Chrome da sola non lo chiede.
-// Un suono quasi muto sotto i 5 secondi, ripetuto finche' la voce parla, chiede l'audio in modo temporaneo e poi lo restituisce.
-let zitto=null,zittoUrl='',parlaN=0,parlaT=0;
-function preparaZitto(){if(zitto)return zitto;const n=8000*4,b=new DataView(new ArrayBuffer(44+n*2)),w=(o,t)=>{for(let i=0;i<t.length;i++)b.setUint8(o+i,t.charCodeAt(i));};
+// Android abbassa o ferma musica e podcast solo se un'altra app "suona", e la sintesi vocale di Chrome da sola non lo chiede.
+// Si fa partire un suono quasi muto sotto i 5 secondi (interruzione breve). Per restituire l'audio il suono deve FINIRE da solo:
+// se viene solo messo in pausa, Chrome si tiene l'audio finche' l'app resta aperta.
+let suoni=null,suonoUrl='',qualeS=0,parlaN=0,frase=null,guardia=0;const passi=[];
+const passo=t=>{passi.push([performance.now(),t]);if(passi.length>12)passi.shift();const e=$('eas');if(e)e.textContent=passi.map((x,i)=>x[1]+(i?' (+'+((x[0]-passi[0][0])/1000).toFixed(1)+' s)':'')).join(' → ');};
+function preparaSuoni(){if(suoni)return;const n=8000*4.5,b=new DataView(new ArrayBuffer(44+n*2)),w=(o,t)=>{for(let i=0;i<t.length;i++)b.setUint8(o+i,t.charCodeAt(i));};
  w(0,'RIFF');b.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,16000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,n*2,true);
  for(let i=0;i<n;i++)b.setInt16(44+i*2,Math.round(Math.sin(i/8000*2*Math.PI*40)*40),true);
- zittoUrl=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));zitto=new Audio();zitto.loop=true;zitto.preload='auto';return zitto;}
-// in pausa il suono terrebbe occupato l'audio del telefono: va tolto del tutto, solo cosi' il podcast riparte
-function lasciaAudio(n){setTimeout(()=>{if(n!==parlaN||!zitto||!zitto.hasAttribute('src'))return;zitto.pause();zitto.removeAttribute('src');zitto.load();},250);}
-// la durata va conosciuta prima di partire: sotto i 5 secondi Android la considera un'interruzione breve
-async function prendiAudio(){const z=preparaZitto();if(z.hasAttribute('src')&&!z.paused)return false;z.src=zittoUrl;
- await new Promise(r=>{z.onloadedmetadata=r;setTimeout(r,700);z.load();});await Promise.race([z.play(),new Promise(r=>setTimeout(r,800))]);return true;}
-async function parla(t){window.dettati=(window.dettati||[]).concat(t);if(!op.voce||!window.speechSynthesis)return;const n=++parlaN;clearTimeout(parlaT);
- try{let attesa=0;if(op.abbassa!==false){try{if(await prendiAudio())attesa=600;}catch(e){}}
-  if(attesa)await new Promise(r=>setTimeout(r,attesa));if(n!==parlaN)return;
-  const u=new SpeechSynthesisUtterance(leggibile(t));u.lang='it-IT';u.volume=1;u.rate=op.lenta===false?1:.88;const v=voceScelta();if(v)u.voice=v;
-  u.onend=u.onerror=()=>{if(n===parlaN){clearTimeout(parlaT);lasciaAudio(n);}};parlaT=setTimeout(()=>lasciaAudio(n),4000+t.length*130);
-  speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){lasciaAudio(n);}}
+ suonoUrl=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
+ suoni=[0,1].map(()=>{const a=new Audio();a.preload='auto';a.addEventListener('ended',()=>{a.removeAttribute('src');a.load();if(!inSuono())passo('audio restituito');try{if(navigator.mediaSession)navigator.mediaSession.playbackState='none';}catch(e){}});return a;});}
+const inSuono=()=>!!suoni&&suoni.some(a=>a.hasAttribute('src')&&!a.paused&&!a.ended);
+async function suona(){preparaSuoni();qualeS=1-qualeS;const a=suoni[qualeS];a.src=suonoUrl;await new Promise(r=>{a.onloadedmetadata=r;setTimeout(r,700);a.load();});await Promise.race([a.play(),new Promise(r=>setTimeout(r,800))]);}
+function lasciaAudio(){clearInterval(guardia);guardia=0;frase=null;if(!suoni)return;
+ for(const a of suoni){if(!a.hasAttribute('src'))continue;try{a.currentTime=Math.max(0,a.duration-.08);if(a.paused)a.play().catch(()=>{});}catch(e){}
+  setTimeout(()=>{if(!guardia&&a.hasAttribute('src')){a.pause();a.removeAttribute('src');a.load();passo('audio liberato a forza');}},1500);}}
+async function parla(t){window.dettati=(window.dettati||[]).concat(t);if(!op.voce||!window.speechSynthesis)return;const n=++parlaN;
+ try{clearInterval(guardia);guardia=0;
+  if(op.abbassa!==false&&!inSuono())try{passi.length=0;await suona();passo('audio preso');await new Promise(r=>setTimeout(r,600));}catch(e){passo('audio non preso: '+e.name);}
+  if(n!==parlaN)return;
+  // la frase resta in una variabile globale: altrimenti Chrome puo' buttarla e non dire mai che e' finita
+  const u=frase=new SpeechSynthesisUtterance(leggibile(t));u.lang='it-IT';u.volume=1;u.rate=op.lenta===false?1:.88;const v=voceScelta();if(v)u.voice=v;
+  let partita=0,zitta=0;const t0=performance.now(),fine=c=>{if(n!==parlaN||frase!==u)return;passo('voce finita'+c);lasciaAudio();};
+  u.onstart=()=>{partita=performance.now();};u.onend=()=>fine('');u.onerror=()=>fine(' (errore)');
+  speechSynthesis.cancel();speechSynthesis.speak(u);passo('voce');
+  guardia=setInterval(()=>{if(n!==parlaN)return;const ora=performance.now(),attiva=speechSynthesis.speaking||speechSynthesis.pending;
+   zitta=attiva?0:zitta+1;if((zitta>=3&&ora-t0>1000)||ora-t0>4000+t.length*130){fine(' (controllo)');return;}
+   const a=suoni&&suoni[qualeS];if(op.abbassa!==false&&a&&a.hasAttribute('src')&&a.duration-a.currentTime<1&&!a.cambio){a.cambio=true;suona().catch(()=>{}).finally(()=>{a.cambio=false;});}},200);
+ }catch(e){lasciaAudio();}}
 const metri=m=>m>=1000?(Math.round(m/100)/10).toString().replace('.',' virgola ')+(m<1050?' chilometro':' chilometri'):Math.round(m/50)*50+' metri';
 
 // ---------- mappa ----------
@@ -389,12 +399,12 @@ function dettaglio(p){const h=[];
  $('chi').onclick=chiudi;
  $('sal').onclick=()=>{if(salvato<0){const n=prompt('Nome del posto',titolo(p));if(!n)return;posti.push({n,g:p.g});}else posti.splice(salvato,1);mem('posti',posti);chiudi();msg(salvato<0?'Posto salvato':'Posto tolto');};
  $('qui').onclick=async()=>{chiudi();const x={n:titolo(p),s:NOMI[p.t],g:p.g};if(!meta){vai(x);return;}if(await cambiaTappe(()=>aggiungi(x)))msg('Tappa aggiunta: '+x.n);};}
-$('imp').onclick=()=>{foglio(`<h2>Opzioni</h2><label>Evita le salite ripide<input type="checkbox" id="o2" ${op.salite?'checked':''}></label><label>Evita le strade sterrate<input type="checkbox" id="o3" ${op.sterrate?'':'checked'}></label><label>Voce<select id="o5"><option value="">Quella del telefono</option>${vociIt().map((v,i)=>`<option value="${esc(v.voiceURI)}" ${v.voiceURI===op.vociURI?'selected':''}>Voce ${i+1}${v.localService?'':' (serve rete)'}</option>`).join('')}</select></label><label>Parla più lentamente<input type="checkbox" id="o6" ${op.lenta===false?'':'checked'}></label><label>Abbassa musica e podcast<input type="checkbox" id="o7" ${op.abbassa===false?'':'checked'}></label><button class="btn sec" id="asc" style="width:100%;margin:10px 0">Ascolta la voce</button><label>Chiave traffico<input id="o4" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="TomTom" value="${esc(op.tomtom)}"></label><button class="btn sec" id="ptt" style="width:100%;margin:10px 0 4px">Prova la chiave</button><p id="ett">${op.tomtom?`Richieste usate questo mese: ${contaT(0)} su 2500`:''}</p>${trafErr?`<p class="w">${esc(trafErr)}</p>`:''}<p>Misure usate: altezza 3,50 m, lunghezza 6,80 m, larghezza 2,50 m, peso 3,5 t.</p><p>L'app evita i divieti segnati sulla mappa. Se ne manca uno non lo sa: comandano sempre i cartelli.</p><p>Soste © OpenStreetMap${indice?' ('+esc(indice.soste)+')':''}, prezzi MIMIT.</p><div class="g"><button class="btn sec" id="pr">${sim?'Fine prova':'Prova da fermo'}</button><button class="btn" id="chi">Fatto</button></div>`);
+$('imp').onclick=()=>{foglio(`<h2>Opzioni</h2><label>Evita le salite ripide<input type="checkbox" id="o2" ${op.salite?'checked':''}></label><label>Evita le strade sterrate<input type="checkbox" id="o3" ${op.sterrate?'':'checked'}></label><label>Voce<select id="o5"><option value="">Quella del telefono</option>${vociIt().map((v,i)=>`<option value="${esc(v.voiceURI)}" ${v.voiceURI===op.vociURI?'selected':''}>Voce ${i+1}${v.localService?'':' (serve rete)'}</option>`).join('')}</select></label><label>Parla più lentamente<input type="checkbox" id="o6" ${op.lenta===false?'':'checked'}></label><label>Abbassa musica e podcast<input type="checkbox" id="o7" ${op.abbassa===false?'':'checked'}></label><button class="btn sec" id="asc" style="width:100%;margin:10px 0">Ascolta la voce</button><p id="eas" style="font-size:12.5px"></p><label>Chiave traffico<input id="o4" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="TomTom" value="${esc(op.tomtom)}"></label><button class="btn sec" id="ptt" style="width:100%;margin:10px 0 4px">Prova la chiave</button><p id="ett">${op.tomtom?`Richieste usate questo mese: ${contaT(0)} su 2500`:''}</p>${trafErr?`<p class="w">${esc(trafErr)}</p>`:''}${navigator.bluetooth&&!navigator.bluetooth.getDevices?'<p class="w">Batteria automatica: Chrome qui non ricorda la centralina. Apri chrome://flags, cerca Web Bluetooth, attiva "new permissions backend" e riavvia Chrome.</p>':''}<p>Misure usate: altezza 3,50 m, lunghezza 6,80 m, larghezza 2,50 m, peso 3,5 t.</p><p>L'app evita i divieti segnati sulla mappa. Se ne manca uno non lo sa: comandano sempre i cartelli.</p><p>Soste © OpenStreetMap${indice?' ('+esc(indice.soste)+')':''}, prezzi MIMIT.</p><div class="g"><button class="btn sec" id="pr">${sim?'Fine prova':'Prova da fermo'}</button><button class="btn" id="chi">Fatto</button></div>`);
  const leggiVoce=()=>{op.vociURI=$('o5').value;op.lenta=$('o6').checked;op.abbassa=$('o7').checked;salvaOp();};$('ptt').onclick=async()=>{const e=$('ett');op.tomtom=$('o4').value.replace(/\s+/g,'');$('o4').value=op.tomtom;op.ttNuovo=undefined;salvaOp();if(!op.tomtom){e.textContent='Prima incolla la chiave qui sopra';return;}e.textContent='Provo…';try{const v=await chiediT('11,45,12,46');trafErr='';chiaveNuova=true;salvaOp();e.textContent=`Funziona: ${v.length} segnalazioni di traffico in Veneto adesso`;}catch(x){e.textContent=/non accettata/.test(x.message)?await diagnosiT():x instanceof TypeError?'TomTom non risponde: manca la rete?':x.message;}};$('asc').onclick=()=>{leggiVoce();const x=op.voce;op.voce=true;parla('Tra 300 metri, svolta a sinistra. Poi entra nella rotonda e prendi la 2a uscita.');op.voce=x;};
  $('chi').onclick=()=>{leggiVoce();const pr=JSON.stringify(op);op.salite=$('o2').checked;op.sterrate=!$('o3').checked;op.tomtom=$('o4').value.trim();const c=pr!==JSON.stringify(op)||chiaveNuova;chiaveNuova=false;salvaOp();chiudi();if(c&&meta)calcola().then(k=>k&&inquadra());};
  $('pr').onclick=()=>{if(sim){sim=null;ferma();msg('Prova finita');}else{sim={v:25,s:0};msg('Prova: scegli una meta e premi Parti, il viaggio è finto',8);}chiudi();};};
 const mostraVoce=()=>{$('voce').innerHTML=I('<path d="M4 9v6h4l5 4V5L8 9z"/>'+(op.voce?'<path d="M16.500 8.500a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/>':'<path d="M17 9l5 6M22 9l-5 6"/>'));$('voce').setAttribute('aria-label',op.voce?'Voce accesa':'Voce spenta');};
-$('voce').onclick=()=>{op.voce=!op.voce;salvaOp();mostraVoce();if(op.voce)parla('Voce accesa');else if(window.speechSynthesis){speechSynthesis.cancel();lasciaAudio(++parlaN);}};
+$('voce').onclick=()=>{op.voce=!op.voce;salvaOp();mostraVoce();if(op.voce)parla('Voce accesa');else if(window.speechSynthesis){++parlaN;speechSynthesis.cancel();lasciaAudio();}};
 const ingrandisci=d=>{if(!map)return;const z=Math.max(5,Math.min(19,(zoomMio??map.getZoom())+d));if(guida){zoomMio=z;$('centra').hidden=false;if(segui&&pos)mostraPos(giro?avanti(giro,giro.i,giro.s):pos.g,pos.dir);else map.easeTo({zoom:z,duration:300});}else map.easeTo({zoom:map.getZoom()+d,duration:300});};
 $('piu').onclick=()=>ingrandisci(.8);$('meno').onclick=()=>ingrandisci(-.8);
 $('centra').onclick=()=>{segui=true;zoomMio=null;if(guida){mostraPos(pos.g,pos.dir);aggiorna();}else if(pos&&map)map.easeTo({center:[pos.g[1],pos.g[0]],zoom:14});else msg('Aspetto la posizione dal GPS…');};
@@ -410,13 +420,22 @@ let ultBat=null;
 function spiegaBat(){const u=ultBat;if(!u)return;const n=(x,d=1)=>x.toFixed(d).replace('.',','),ah=u.soc; // batteria da 100 Ah: 1% = 1 Ah
  const h=u.a<-.3?ah/-u.a:u.a>.3?(100-u.soc)/u.a:0,t=h>=48?Math.round(h/24)+' giorni':h>=1?Math.round(h)+' ore':Math.round(h*60)+' minuti';
  foglio(`<div id="fbat"></div><h2>Batteria di Osvaldo</h2><p><b>Servizi: ${isNaN(u.soc)?'–':Math.round(u.soc)+'%'}</b> · ${isNaN(u.v)?'–':n(u.v,2)+' V'}<br>${isNaN(u.a)?'Corrente non disponibile':u.a>.3?`Entrano ${n(u.a)} A${u.soc<99?', piena tra circa '+t:''}`:u.a<-.3?`Escono ${n(-u.a)} A, a questo ritmo dura circa ${t}`:'Non entra e non esce quasi niente'}</p><p><b>Motore: ${isNaN(u.m)?'–':n(u.m)+' V'}</b> · ${isNaN(u.m)?'':u.m>=13.3?'in carica':u.m>=12.2?'a posto':u.m>=11.9?'bassa':'scarica'}</p><div class="g"><button class="btn sec" id="stac">Scollega</button><button class="btn" id="chi">Chiudi</button></div>`);
- $('chi').onclick=()=>{$('foglio').innerHTML='';chiudi();};$('stac').onclick=()=>{mem('bat',0);staccaBat();$('foglio').innerHTML='';chiudi();};}
+ $('chi').onclick=()=>{$('foglio').innerHTML='';chiudi();};$('stac').onclick=()=>{mem('bat',0);voglioB=false;staccaBat();$('foglio').innerHTML='';chiudi();};}
 const batOff=t=>{$('bat').innerHTML='<b>Batteria</b>'+t;};
-async function collegaBat(d){dev=d;batOff('collegamento…');d.ongattserverdisconnected=()=>{batOff('tocca per collegare');};
+async function collegaBat(d){dev=d;batOff('collegamento…');d.ongattserverdisconnected=()=>{batT=0;batOff('scollegata');if(!cercaB)setTimeout(collegaNoto,2000);};
  const s=await(await d.gatt.connect()).getPrimaryService(SVC),c=await s.getCharacteristic(DATI);c.addEventListener('characteristicvaluechanged',e=>mostraBat(e.target.value));await c.startNotifications();}
-async function collegaNoto(){if(!mem('bat')||!navigator.bluetooth||!navigator.bluetooth.getDevices||(dev&&dev.gatt.connected))return;try{const d=dev||(await navigator.bluetooth.getDevices())[0];if(d)await collegaBat(d);}catch(e){batOff('tocca per collegare');}}
+let cercaB=false,ascoltoB=null,voglioB=true;
+async function collegaNoto(){if(!mem('bat')||!voglioB||cercaB||document.hidden||!navigator.bluetooth||(dev&&dev.gatt.connected))return;cercaB=true;
+ try{let d=dev;if(!d){if(!navigator.bluetooth.getDevices){batOff('tocca per collegare');return;}const l=await navigator.bluetooth.getDevices();d=l[0];}
+  if(!d){batOff('tocca per collegare');return;}batOff('cerco Osvaldo…');
+  // prima si aspetta di sentire la centralina (fino a 12 s), poi ci si collega
+  if(d.watchAdvertisements){if(ascoltoB)ascoltoB.abort();ascoltoB=new AbortController();try{const sentita=new Promise(r=>{d.addEventListener('advertisementreceived',r,{once:true});setTimeout(r,12000);});await d.watchAdvertisements({signal:ascoltoB.signal});await sentita;}catch(e){}try{ascoltoB.abort();}catch(e){}}
+  for(let i=0;i<4&&!document.hidden&&voglioB;i++){try{await Promise.race([collegaBat(d),new Promise((_,r)=>setTimeout(()=>r(new Error('tempo')),15000))]);return;}catch(e){try{d.gatt.disconnect();}catch(x){}await new Promise(r=>setTimeout(r,2000));}}
+  batOff('non la trovo, riprovo');
+ }catch(e){batOff('tocca per collegare');}finally{cercaB=false;}}
+setInterval(collegaNoto,45000);
 function staccaBat(){try{if(dev&&dev.gatt.connected)dev.gatt.disconnect();}catch(e){}}
-$('bat').onclick=async()=>{if(!navigator.bluetooth){msg('Qui non c\'è il Bluetooth: apri con Chrome su Android');return;}if(dev&&dev.gatt.connected){spiegaBat();return;}try{const d=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});await collegaBat(d);mem('bat',1);}catch(e){batOff('tocca per collegare');if(e.name!=='NotFoundError')msg('Batteria non collegata: '+e.message);}};
+$('bat').onclick=async()=>{if(!navigator.bluetooth){msg('Qui non c\'è il Bluetooth: apri con Chrome su Android');return;}if(dev&&dev.gatt.connected){spiegaBat();return;}try{const d=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});cercaB=true;voglioB=true;try{await collegaBat(d);mem('bat',1);}finally{cercaB=false;}if(!navigator.bluetooth.getDevices)msg('Batteria collegata. Questo Chrome non la ricorda: vedi Opzioni',8);}catch(e){batOff('tocca per collegare');if(e.name!=='NotFoundError')msg('Batteria non collegata: '+e.message);}};
 setInterval(()=>{if(batT&&Date.now()-batT>30000){batT=0;batOff('dati fermi');}if(guida&&!sim&&Date.now()-ultimoGps>12000)msg('Segnale GPS assente');},5000);
 
 mostraVoce();aggiorna();gps();collegaNoto();fetch('p/indice.json').then(r=>r.json()).then(j=>indice=j).catch(()=>{});
