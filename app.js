@@ -242,7 +242,7 @@ const visibile=p=>p.t==='m'||(p.t==='d'?op.filtri.d:p.t==='r'?op.filtri.p:op.fil
 const titolo=p=>p.n||(p.cam?'Parcheggio per camper':NOMI[p.t]);
 function sotto(p){const a=[];if(p.t==='f')a.push(p.self?'self':'servito');else if(p.n)a.push(NOMI[p.t]);
  if(p.sca&&p.t!=='d')a.push('con scarico');
- if(p.dev>=90000)a.push('non raggiungibile');else if(p.dev>150)a.push('deviazione '+km(p.dev));else if(p.d>60&&p.dev==null)a.push('a '+km(p.d)+' dalla strada');else if(!p.aut&&p.t!=='m')a.push(p.dx?'a destra':'a sinistra');
+ if(p.dev>=90000)a.push('non raggiungibile');else if(p.dev>150)a.push('allunghi '+km(p.dev));else if(p.d>60&&p.dev==null)a.push('a '+km(p.d)+' dalla strada');else if(!p.aut&&p.t!=='m')a.push(p.dx?'a destra':'a sinistra');
  if(p.aut&&p.d>300)a.push('serve uscire');
  if(p.t==='p')a.push(p.h?'altezza '+String(p.h).replace('.',',')+' m':'altezza non verificata');return a.join(' · ');}
 const prezzo=p=>{const x=p.self||p.serv;return x?x.toFixed(3).replace('.',',')+' €':'';};
@@ -253,7 +253,7 @@ function aggiornaLista(){const g=giro,av=g.poi.map((p,i)=>({p,i})).filter(o=>o.p
  let l;if(tutti||(guida&&elenco2))l=av.slice(0,80);else{const v={};// per gasolio e parcheggi solo quelli davvero sulla strada; aree camper e scarichi anche fuori, con la deviazione scritta
   l=av.filter(o=>{const c=o.p.t==='r'?'p':o.p.t;if(v[c]||o.p.dev>10000)return false;if((c==='f'&&!comodo(o.p,400))||(c==='p'&&(!comodo(o.p,800)))) return false;return v[c]=1;});
   const e=av.find(o=>o.i===eco);if(e&&!l.includes(e)&&op.filtri.f){l.push(e);l.sort((a,b)=>a.p.s-b.p.s);}}
- $('mini').innerHTML=guida&&!elenco2?l.slice(0,6).map(o=>`<button class="mi" data-i="${o.i}" aria-label="${esc(titolo(o.p))}"><span class="b ${o.p.t}">${IC[o.p.t]}</span><span><b>${km(vicinanza(o.p))}</b>${o.p.t==='f'?`<small class="${o.i===eco?'eco':''}">${prezzo(o.p)}</small>`:''}${o.p.dev>150?`<small class="dv">devia ${km(o.p.dev)}</small>`:o.p.dev==null&&o.p.d>300?`<small class="dv">a ${km(o.p.d)} di lato</small>`:''}</span></button>`).join(''):'';
+ $('mini').innerHTML=guida&&!elenco2?l.slice(0,6).map(o=>`<button class="mi" data-i="${o.i}" aria-label="${esc(titolo(o.p))}"><span class="b ${o.p.t}">${IC[o.p.t]}</span><span><b>${km(vicinanza(o.p))}</b>${o.p.t==='f'?`<small class="${o.i===eco?'eco':''}">${prezzo(o.p)}</small>`:''}${o.p.dev>150?`<small class="dv">allunghi ${km(o.p.dev)}</small>`:o.p.dev==null&&o.p.d>300?`<small class="dv">a ${km(o.p.d)} di lato</small>`:''}</span></button>`).join(''):'';
  const L=$('lista'),y=L.scrollTop;L.className=tutti?'tutti':guida?'':'corta';
  L.innerHTML=l.length?l.map(o=>riga(o.p,o.i,o.i===eco)).join(''):`<div class="tit" style="padding-bottom:14px">${guida?'Niente nei prossimi 30 km':'Nessuna sosta con questi filtri'}</div>`;L.scrollTop=y;}
 $('mini').onclick=$('lista').onclick=e=>{const b=e.target.closest('[data-i]');if(b)dettaglio(giro.poi[b.dataset.i]);};
@@ -348,7 +348,7 @@ async function vai(x){if(x.viaggio){meta=x.viaggio.meta;via=x.viaggio.via;$('cer
 const foglio=h=>{$('foglio').innerHTML=h;$('foglio').hidden=false;};const chiudi=()=>$('foglio').hidden=true;
 function dettaglio(p){const h=[];
  if(p.t==='f'){h.push(`<p>Gasolio self: <b>${p.self?p.self.toFixed(3).replace('.',',')+' €':'non indicato'}</b> · servito: <b>${p.serv?p.serv.toFixed(3).replace('.',',')+' €':'non indicato'}</b></p><p>Prezzi del Ministero del ${esc(indice?indice.prezzi.split('-').reverse().join('/'):'')}</p>`);}
- if(giro&&p.s!=null)h.push(`<p>Tra ${km(vicinanza(p))} · ${p.dev>=90000?'non raggiungibile con le misure di Osvaldo':p.dev>150?'deviazione di '+km(p.dev)+' in tutto, andata e ritorno':p.d>60&&p.dev==null?'a '+km(p.d)+' dalla strada, in linea d\'aria':'lungo la strada'}${p.aut&&p.d>300?' · serve uscire dall\'autostrada':''}</p>`);
+ if(giro&&p.s!=null)h.push(`<p>Ci arrivi tra <b>${km(vicinanza(p))}</b> · ${p.dev>=90000?'non raggiungibile con le misure di Osvaldo':p.dev>150?'andarci e tornare sulla strada allunga il viaggio di '+km(p.dev):p.d>60&&p.dev==null?'a '+km(p.d)+' dalla strada, in linea d\'aria':'lungo la strada'}${p.aut&&p.d>300?' · serve uscire dall\'autostrada':''}</p>`);
  if(p.pag!=null)h.push(`<p>${p.pag?'A pagamento':'Gratuito'}</p>`);if(p.sca)h.push('<p>Carico/scarico presente</p>');if(p.cam)h.push('<p>I camper sono ammessi</p>');
  if('ch'.includes(p.t)||p.t==='p')h.push(p.h?`<p>Altezza massima ${String(p.h).replace('.',',')} m</p>`:'<p class="w">Altezza non verificata: attenzione alle sbarre</p>');
  const salvato=posti.findIndex(x=>dist(x.g,p.g)<30);
