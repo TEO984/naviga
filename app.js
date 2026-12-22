@@ -28,7 +28,7 @@ function sulTratto(P,i,q){const a=P[i],b=P[i+1],k=Math.cos(a[0]*rad),bx=(b[1]-a[
 
 // ---------- messaggi e voce ----------
 let msgT;function msg(t,s=5){$('msg').textContent=t;$('msg').hidden=!t;clearTimeout(msgT);if(t&&s)msgT=setTimeout(()=>$('msg').hidden=true,s*1000);}
-const ORD=['','prima','seconda','terza','quarta','quinta','sesta','settima','ottava','nona'];
+const ORD=['','prima','seconda','terza','quarta','quinta','sesta','settima','ottava','nona','decima'];
 const leggibile=t=>t.replace(/\b([1-9])a uscita/g,(_,n)=>ORD[n]+' uscita').replace(/\bSP ?(\d+)/g,'provinciale $1').replace(/\bSS ?(\d+)/g,'statale $1').replace(/\bSR ?(\d+)/g,'regionale $1');
 const vociIt=()=>window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^it/i.test(v.lang)):[];
 const voceScelta=()=>{const l=vociIt();return l.find(v=>v.voiceURI===op.vociURI)||null;};
@@ -147,12 +147,28 @@ async function valhalla(che,corpo){const r=await fetch(VAL+che,{method:'POST',bo
  if(!r.ok)throw new Error(j.error_code===442?'nessuna strada adatta alle misure di Osvaldo':(j.error||r.status));return j;}
 const AUTO=()=>({...OSV,top_speed:90,use_tolls:op.noPedaggi?0:.5,use_highways:op.noAutostrade?0:1,use_tracks:0,exclude_unpaved:!op.sterrate});
 const giusto=t=>t.replace(/\bsinstra\b/gi,'sinistra').replace(/\beentra\b/g,'entra').replace(/\bEentra\b/g,'Entra').replace(/(^|[\s.])ntra\b/g,'$1entra').replace(/\. poi ([A-ZÈ])/g,(_,c)=>', poi '+c.toLowerCase());
+// testi delle manovre: "fare" si legge grande e si dice a voce (senza nomi di vie), "dove" si legge soltanto
+const FARE={8:'prosegui dritto',9:'tieni la destra',10:'svolta a destra',11:'svolta stretto a destra',12:'fai inversione',13:'fai inversione',14:'svolta stretto a sinistra',15:'svolta a sinistra',16:'tieni la sinistra',17:'prendi lo svincolo dritto',18:'prendi lo svincolo a destra',19:'prendi lo svincolo a sinistra',20:'esci a destra',21:'esci a sinistra',22:'prosegui dritto',23:'tieni la destra',24:'tieni la sinistra',25:'immettiti sulla strada',28:'sali sul traghetto',29:'scendi dal traghetto',37:'immettiti a destra',38:'immettiti a sinistra'};
+const maiu=t=>t.charAt(0).toUpperCase()+t.slice(1);
+function dove(m){if(!m)return'';const g=m.sign||{},e=[...(g.exit_branch_elements||[]).slice(0,1),...(g.exit_toward_elements||[]).slice(0,2)].map(x=>x.text);
+ return e.length?'verso '+e.join(', '):m.street_names&&m.street_names.length?'su '+m.street_names.slice(0,2).join(' / '):'';}
+function frasi(M){M.forEach((m,k)=>{
+ if(m.type===26){const u=M[k+1]&&M[k+1].type===27?M[k+1]:null,n=+m.roundabout_exit_count||0,o=ORD[n],giu=u&&m.bearing_before!=null&&u.bearing_after!=null&&Math.abs((u.bearing_after-m.bearing_before+540)%360-180)>150;
+  m.dire='alla rotonda '+(giu?'torna indietro'+(o?', '+o+' uscita':''):o?'prendi la '+o+' uscita':'segui la strada');
+  m.fare=(giu?'Torna indietro: ':'')+(n?n+'ª uscita':'rotonda');m.breve=giu?'torna indietro':m.fare;m.fare=maiu(m.fare);m.dove=dove(u)||dove(m);
+  if(u){u.fare=m.fare;u.dove=m.dove;u.muta=true;u.roundabout_exit_count=n;}return;}
+ if(m.type===27){if(!m.fare){m.fare='Esci dalla rotonda';m.dove=dove(m);m.muta=true;}return;}
+ if(FARE[m.type]){m.dire=FARE[m.type];m.fare=maiu(m.dire);m.dove=dove(m);return;}
+ m.dire=m.fare=m.type>=4&&m.type<=6&&!/^Tappa: /.test(m.instruction)?'arrivo'+(m.type===5?' sulla destra':m.type===6?' sulla sinistra':''):m.instruction;m.fare=maiu(m.fare);m.dove='';if(k<M.length-1&&(m.type===7||m.type<4))m.salta=true;});}
+// la manovra che viene dopo la k e i metri che le separano (la rotonda conta dall'uscita)
+function dopo(M,k){let u=k;if(M[k].type===26&&M[k+1]&&M[k+1].type===27)u=k+1;let j=u+1;while(j<M.length&&M[j].salta)j++;return M[j]?{m:M[j],d:M[j].s-M[u].s}:null;}
 function costruisci(trip){const P=[],M=[],arrivi=[];
  trip.legs.forEach(l=>{const s=decodifica(l.shape),o=P.length?P.length-1:0;P.push(...(P.length?s.slice(1):s));l.maneuvers.forEach(m=>{for(const k in m)if(typeof m[k]==='string')m[k]=giusto(m[k]);});l.maneuvers.forEach(m=>M.push({...m,a:m.begin_shape_index+o,b:m.end_shape_index+o}));l.o=o;arrivi.push(P.length-1);});
  const S=[0];for(let i=1;i<P.length;i++)S[i]=S[i-1]+dist(P[i-1],P[i]);
  const aut=new Uint8Array(P.length);M.forEach(m=>{if(m.highway)aut.fill(1,m.a,m.b);});
  let t=0;M.forEach(m=>{m.s=S[m.a];m.t0=t;t+=m.time*LENTO;});
  const tArr=[];let nl=0;trip.legs.forEach((l,i)=>{nl+=l.maneuvers.length;tArr.push(nl<M.length?M[nl].t0:t);if(i<trip.legs.length-1){const u=M[nl-1],n='Tappa: '+((via[i]||{}).n||'');u.instruction=n;u.verbal_transition_alert_instruction=u.verbal_pre_transition_instruction=n;}});
+ frasi(M);
  return{P,S,M,aut,legs:trip.legs.map(l=>({shape:l.shape,o:l.o})),lim:new Uint8Array(P.length),arrivi:arrivi.map(i=>S[i]),tArr,tot:S[S.length-1],tempo:t,ripida:null,picco:0,ripidi:[],code:[],ritardo:0,s:0,i:0,k:0,fuori:0,detto:{},poi:[],velox:[],pedaggio:trip.summary.has_toll};}
 // limiti di velocita' e salite; in galleria e sui ponti la pendenza misura il monte, non la strada
 async function attributi(g){try{let r=0;for(const l of g.legs){
@@ -165,7 +181,7 @@ const peso=g=>g.tempo/60+g.ritardo/60+(op.salite?(g.ripida||0)*4:0);
 async function calcola(ricalcolo){
  if(!pos){msg('Aspetto la posizione dal GPS…');return false;}
  const mio=++calcolo,punti=[{lat:pos.g[0],lon:pos.g[1]},...via.map(x=>({lat:x.g[0],lon:x.g[1]})),{lat:meta.g[0],lon:meta.g[1]}];
- if(ricalcolo&&pos.dir!=null&&pos.v>2){punti[0].heading=Math.round(pos.dir);punti[0].heading_tolerance=60;}
+ if(pos.dir!=null&&pos.v>2){punti[0].heading=Math.round(pos.dir);punti[0].heading_tolerance=60;}
  const corpo={locations:punti,costing:'auto',costing_options:{auto:AUTO()},language:'it-IT',units:'kilometers',...(via.length?{}:{alternates:2})};
  msg(ricalcolo?'Ricalcolo la strada…':'Cerco la strada per Osvaldo…',0);
  let L,sterr=false;try{let j;try{j=await valhalla('route',corpo);}catch(e){if(e instanceof TypeError||e.name==='TimeoutError')throw e;
@@ -305,7 +321,7 @@ $('filtri').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;if(b.d
 
 // ---------- guida ----------
 const ANG={9:45,10:90,11:135,12:180,13:180,14:-135,15:-90,16:-45,18:45,19:-45,20:45,21:-45,23:30,24:-30,37:30,38:-30};
-function freccia(m){if(m.type===26)return`<svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="19" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="95 25"/><text x="27" y="35" text-anchor="middle" fill="#fff" font-size="22" font-weight="700">${+m.roundabout_exit_count||''}</text></svg>`;
+function freccia(m){if(m.type===26||m.type===27)return`<svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="19" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="95 25"/><text x="27" y="35" text-anchor="middle" fill="#fff" font-size="22" font-weight="700">${+m.roundabout_exit_count||''}</text></svg>`;
  if(m.type>=4&&m.type<=6)return'<svg viewBox="0 0 54 54"><path d="M14 48V8h27l-6 9 6 9H14" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg>';
  return`<svg viewBox="0 0 54 54"><path transform="rotate(${ANG[m.type]||0} 27 27)" d="M27 48V10M12 25L27 9l15 16" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;}
 function passate(g){while(via.length&&g.arrivi.length>1&&((g.s>g.arrivi[0]-60&&dist(pos.g,via[0].g)<250)||dist(pos.g,via[0].g)<80||g.s>g.arrivi[0]+300)){const n=via.shift().n,sa=g.arrivi.shift();g.M.forEach((m,k)=>{if(/^Tappa: /.test(m.instruction)&&Math.abs(m.s-sa)<5)g.detto[k+'v']=g.detto[k+'l']=1;});g.tArr.shift();msg('Tappa raggiunta: '+n,8);parla('Tappa raggiunta. Quando vuoi, si continua');salvaViaggio();if(elenco2)mostraTappe();}}
@@ -340,11 +356,11 @@ function avanza(){const g=giro;if(!g)return;const q=pos.g;let m=null;
 function avanti(g,i,s){s=Math.min(s,g.tot);while(i<g.P.length-2&&g.S[i+1]<s)i++;const t=(s-g.S[i])/((g.S[i+1]-g.S[i])||1);return[g.P[i][0]+(g.P[i+1][0]-g.P[i][0])*t,g.P[i][1]+(g.P[i+1][1]-g.P[i][1])*t];}
 let ultRic=0;
 async function ricalcola(){const ok=await calcola(true);if(ok)parla('Ho ricalcolato la strada');}
-const prossima=()=>{const g=giro;while(g.k<g.M.length-1&&g.M[g.k].s<=g.s+5)g.k++;return g.M[g.k];};
+const prossima=()=>{const g=giro;while(g.k<g.M.length-1&&(g.M[g.k].s<=g.s+5||g.M[g.k].salta))g.k++;return g.M[g.k];};
 function annuncia(){const g=giro,m=prossima(),d=m.s-g.s,k=g.k,v=Math.max(pos.v,6),A=g.aut[g.i];
- const testo=m.verbal_transition_alert_instruction||m.instruction,pre=m.verbal_pre_transition_instruction||m.instruction;
- if(d<v*7+20){if(!g.detto[k+'v']){g.detto[k+'v']=g.detto[k+'l']=1;parla(pre);}}
- else if(d<(A?1500:500)&&d>v*12&&!g.detto[k+'l']){g.detto[k+'l']=1;parla('Tra '+metri(d)+', '+testo.charAt(0).toLowerCase()+testo.slice(1));}}
+ if(m.muta)return;const n=dopo(g.M,k),pre=m.dire+(n&&n.d<Math.max(80,v*8)?', poi '+n.m.dire:'');
+ if(d<v*7+20){if(!g.detto[k+'v']){g.detto[k+'v']=g.detto[k+'l']=1;parla(maiu(pre));}}
+ else if(d<(A?1500:500)&&d>v*12&&!g.detto[k+'l']){g.detto[k+'l']=1;parla('Tra '+metri(d)+', '+m.dire);}}
 function avvisi(){const g=giro,A=g.aut[g.i],v=g.velox.find(x=>x.s>g.s-20),d=v?v.s-g.s:1e9;
  if(d<(A?1200:600)&&!v.detto){v.detto=1;parla('Autovelox tra '+metri(Math.max(50,d))+(v.lim?', limite '+v.lim:''));}
  const c=g.code.find(x=>x.f>g.s),dc=c?c.s-g.s:1e9,h=[];
@@ -355,7 +371,7 @@ function avvisi(){const g=giro,A=g.aut[g.i],v=g.velox.find(x=>x.s>g.s-20),d=v?v.
  const l=g.lim[g.i],k=Math.round(pos.v*3.6);$('vel').innerHTML=(l?`<div class="lim">${l}</div>`:'<div class="lim ign">?</div>')+`<div class="mia ${l&&k>l+3?'troppo':''}"><b>${k}</b>km/h</div>`;}
 let ultLista=0;
 function aggiorna(){const g=giro;$('basso').hidden=!g;if(!g){document.body.classList.remove('guida');$('mini').hidden=true;}$('vel').hidden=$('avvisi').hidden=!guida;mostraScelte();$('cerca').hidden=guida&&!modoTappa;$('man').hidden=!guida||modoTappa;mostraTappe();$('imp').hidden=guida;$('centra').hidden=guida&&segui&&zoomMio==null;if(!g)return;
- if(guida){const m=prossima();$('man').innerHTML=freccia(m)+`<div><div class="m">${km(m.s-g.s)}</div><div class="t">${esc(m.instruction)}</div></div>`;}
+ if(guida){const m=prossima(),d=m.s-g.s,n=dopo(g.M,g.k);$('man').innerHTML=freccia(m)+`<div class="x"><div class="m">${d<25?'Ora':km(d)}</div><div class="t">${esc(m.fare)}</div>${m.dove?`<div class="d">${esc(m.dove)}</div>`:''}${n&&n.d<2000?`<div class="p">${freccia(n.m)}<span>${n.d<25?'poi subito':'dopo '+km(n.d)}: ${esc(n.m.breve||n.m.dire||n.m.fare)}</span></div>`:''}</div>`;}
  const rit=ritResta(g),resta=tempoResta(g)+rit,tr=trafErr&&op.tomtom?' · '+trafErr:g.traf?(rit>60?' · traffico +'+Math.round(rit/60)+' min':' · nessuna coda sulla strada'+(g.intorno&&g.intorno.length?' ('+g.intorno.length+' in zona)':'')):'';
  $('piede').innerHTML=`<div class="x"><b>${guida?'Arrivo '+ora(resta):durata(resta)}</b><br>${guida?'mancano '+km(g.tot-g.s)+' · '+durata(resta)+(rit>60?tr:''):km(g.tot)+(g.pedaggio?' · con pedaggio':' · senza pedaggio')+tr+'<br>'+salite(g)}</div>`+(guida?`<button class="btn sec" id="sos">${elenco2?'Mappa':'Soste'}</button><button class="btn sec" id="stop">Fine</button>`:'<button class="btn sec" id="stop">Annulla</button><button class="btn" id="via">Parti</button>');
  $('stop').onclick=ferma;if($('sos'))$('sos').onclick=()=>{elenco2=!elenco2;ultLista=0;aggiorna();};
