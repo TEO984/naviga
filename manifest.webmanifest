@@ -1,0 +1,1 @@
+{"name":"Naviga Osvaldo","short_name":"Naviga","description":"Navigatore per camper","start_url":"./","scope":"./","display":"standalone","background_color":"#185FA5","theme_color":"#185FA5","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
