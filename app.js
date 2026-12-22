@@ -35,14 +35,18 @@ const voceScelta=()=>{const l=vociIt();return l.find(v=>v.voiceURI===op.vociURI)
 if(window.speechSynthesis)speechSynthesis.getVoices();
 // Android abbassa o mette in pausa musica e podcast solo se un'altra app "suona": la sintesi vocale di Chrome da sola non lo chiede.
 // Un suono quasi muto sotto i 5 secondi, ripetuto finche' la voce parla, chiede l'audio in modo temporaneo e poi lo restituisce.
-let zitto=null,parlaN=0,parlaT=0;
+let zitto=null,zittoUrl='',parlaN=0,parlaT=0;
 function preparaZitto(){if(zitto)return zitto;const n=8000*4,b=new DataView(new ArrayBuffer(44+n*2)),w=(o,t)=>{for(let i=0;i<t.length;i++)b.setUint8(o+i,t.charCodeAt(i));};
  w(0,'RIFF');b.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,16000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,n*2,true);
  for(let i=0;i<n;i++)b.setInt16(44+i*2,Math.round(Math.sin(i/8000*2*Math.PI*40)*40),true);
- zitto=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));zitto.loop=true;zitto.preload='auto';return zitto;}
-function lasciaAudio(n){setTimeout(()=>{if(n===parlaN&&zitto){zitto.pause();try{zitto.currentTime=0;}catch(e){}}},250);}
+ zittoUrl=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));zitto=new Audio();zitto.loop=true;zitto.preload='auto';return zitto;}
+// in pausa il suono terrebbe occupato l'audio del telefono: va tolto del tutto, solo cosi' il podcast riparte
+function lasciaAudio(n){setTimeout(()=>{if(n!==parlaN||!zitto||!zitto.hasAttribute('src'))return;zitto.pause();zitto.removeAttribute('src');zitto.load();},250);}
+// la durata va conosciuta prima di partire: sotto i 5 secondi Android la considera un'interruzione breve
+async function prendiAudio(){const z=preparaZitto();if(z.hasAttribute('src')&&!z.paused)return false;z.src=zittoUrl;
+ await new Promise(r=>{z.onloadedmetadata=r;setTimeout(r,700);z.load();});await Promise.race([z.play(),new Promise(r=>setTimeout(r,800))]);return true;}
 async function parla(t){window.dettati=(window.dettati||[]).concat(t);if(!op.voce||!window.speechSynthesis)return;const n=++parlaN;clearTimeout(parlaT);
- try{let attesa=0;if(op.abbassa!==false){const z=preparaZitto(),gia=!z.paused;try{await Promise.race([z.play(),new Promise(r=>setTimeout(r,800))]);if(!gia)attesa=650;}catch(e){}}
+ try{let attesa=0;if(op.abbassa!==false){try{if(await prendiAudio())attesa=600;}catch(e){}}
   if(attesa)await new Promise(r=>setTimeout(r,attesa));if(n!==parlaN)return;
   const u=new SpeechSynthesisUtterance(leggibile(t));u.lang='it-IT';u.volume=1;u.rate=op.lenta===false?1:.88;const v=voceScelta();if(v)u.voice=v;
   u.onend=u.onerror=()=>{if(n===parlaN){clearTimeout(parlaT);lasciaAudio(n);}};parlaT=setTimeout(()=>lasciaAudio(n),4000+t.length*130);
