@@ -502,5 +502,11 @@ function staccaBat(){try{if(dev&&dev.gatt.connected)dev.gatt.disconnect();}catch
 $('bat').onclick=async()=>{if(!navigator.bluetooth){msg('Qui non c\'è il Bluetooth: apri con Chrome su Android');return;}if(dev&&dev.gatt.connected){spiegaBat();return;}try{const d=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});cercaB=true;voglioB=true;try{await collegaBat(d);mem('bat',1);}finally{cercaB=false;}if(!navigator.bluetooth.getDevices)msg('Batteria collegata. Questo Chrome non la ricorda: vedi Opzioni',8);}catch(e){batOff('tocca per collegare');if(e.name!=='NotFoundError')msg('Batteria non collegata: '+e.message);}};
 setInterval(()=>{if(batT&&Date.now()-batT>30000){batT=0;batOff('dati fermi');}if(guida&&!sim&&Date.now()-ultimoGps>12000&&!inGalleria())msg('Segnale GPS assente');},5000);
 
+// ---------- in guida i pulsanti si raccolgono in uno solo dopo 8 secondi senza toccarli ----------
+const FAB=document.querySelector('.fab');let toccoFab=0,eraGuida=false;
+function raccogli(si){FAB.classList.toggle('raccolti',si);if(!si)toccoFab=Date.now();}
+FAB.addEventListener('pointerdown',()=>{toccoFab=Date.now();});$('veloci').onclick=()=>raccogli(false);
+setInterval(()=>{if(guida!==eraGuida){eraGuida=guida;raccogli(false);}FAB.classList.toggle('muta',!op.voce);if(guida&&!FAB.classList.contains('raccolti')&&Date.now()-toccoFab>8000)raccogli(true);},500);
+
 tema();mostraVoce();aggiorna();gps();collegaNoto();fetch('p/indice.json').then(r=>r.json()).then(j=>indice=j).catch(()=>{});
 if('serviceWorker'in navigator&&!Q.has('nosw'))navigator.serviceWorker.register('sw.js').catch(()=>{});
