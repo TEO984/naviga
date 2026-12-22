@@ -59,12 +59,14 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:p
 @media(prefers-color-scheme:dark){.mi small.eco{color:#5DCAA5}.mi small,.r .k small{color:#F0997B}}
 .fab{align-items:flex-end}.lim.ign{border-color:#9A9891;color:#77756E}#foglio{max-height:88%;overflow:auto}#foglio select{width:190px;height:38px;font:inherit;font-size:14px;color:var(--tx);background:var(--mute);border:1px solid var(--line);border-radius:9px;padding:0 8px}
 body:not(.guida) #piu,body:not(.guida) #meno{display:none}
+#tappe{max-height:176px;overflow:auto;padding:6px 12px;border-bottom:1px solid var(--line)}.ta{display:flex;align-items:center;gap:9px;min-height:44px}.ta .nu{width:24px;height:24px;border-radius:50%;background:var(--blu);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}.ta .x{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}.ta small{color:var(--tx2);margin-left:7px;font-size:12.5px}.ta button{width:42px;height:40px;border-radius:10px;background:var(--mute);font-size:17px;flex:none}.piut{color:var(--blu);font-weight:600;font-size:15px;min-height:40px;width:100%;text-align:center}@media(prefers-color-scheme:dark){.piut{color:#85B7EB}}
+#bat.bassa b{color:#D62828}
 .maplibregl-ctrl-attrib{font-size:10px}
 </style></head><body>
 <div id="alto"><div id="man" hidden></div><input id="cerca" type="search" placeholder="Dove andiamo?" autocomplete="off" enterkeyhint="search"></div>
 <div id="mw"><div id="map"></div><div id="ris" hidden></div><div id="msg" hidden role="status"></div>
 <div id="mini" hidden></div><div id="avvisi" hidden></div><div id="vel" hidden></div><button id="bat"><b>Batteria</b>tocca per collegare</button>
 <div class="fab"><button id="piu" aria-label="Ingrandisci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button><button id="meno" aria-label="Rimpicciolisci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"><path d="M5 12h14"/></svg></button><button id="voce" aria-label="Voce">Voce</button><button id="imp" aria-label="Impostazioni">Opzioni</button><button id="centra">Centra</button></div></div>
-<div id="basso" hidden><div id="pref" hidden></div><div id="alt" hidden></div><div id="lista"></div><div id="filtri"></div><div id="piede"></div></div>
+<div id="basso" hidden><div id="pref" hidden></div><div id="alt" hidden></div><div id="tappe" hidden></div><div id="lista"></div><div id="filtri"></div><div id="piede"></div></div>
 <div id="foglio" hidden></div>
 <script src="maplibre-gl.js"></script><script src="app.js"></script></body></html>
