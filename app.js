@@ -56,19 +56,37 @@ try{
  ['touchstart','touchend','touchcancel'].forEach(x=>cv.addEventListener(x,conta,{passive:true,capture:true}));
  map.on('dragstart',e=>{if(e.originalEvent&&!pizzico){segui=false;if(guida)$('centra').hidden=false;}});
  map.on('zoomend',e=>{if(e.originalEvent&&guida){zoomMio=map.getZoom();$('centra').hidden=false;}});
- let lt;map.on('touchstart',e=>{clearTimeout(lt);if(e.points.length===1)lt=setTimeout(()=>puntoLibero(e.lngLat),650);});['touchend','touchmove','touchcancel'].forEach(x=>map.on(x,()=>clearTimeout(lt)));
- map.on('contextmenu',e=>puntoLibero(e.lngLat));
+ let lt,l0;cv.addEventListener('touchstart',e=>{clearTimeout(lt);if(e.touches.length!==1||guida)return;const q=e.touches[0],r=cv.getBoundingClientRect();l0=[q.clientX,q.clientY];lt=setTimeout(()=>puntoLibero(map.unproject([l0[0]-r.left,l0[1]-r.top])),650);},{passive:true});
+ cv.addEventListener('touchmove',e=>{const q=e.touches[0];if(l0&&(e.touches.length>1||Math.hypot(q.clientX-l0[0],q.clientY-l0[1])>8))clearTimeout(lt);},{passive:true,capture:true});['touchend','touchcancel'].forEach(x=>cv.addEventListener(x,()=>clearTimeout(lt),{passive:true}));
+ map.on('contextmenu',e=>{if(!guida&&!matchMedia('(pointer:coarse)').matches)puntoLibero(e.lngLat);});
 }catch(e){msg('La mappa non parte: '+e.message,0);}
-if(map&&window.ResizeObserver)new ResizeObserver(()=>map.resize()).observe($('mw'));
+if(map&&window.ResizeObserver)new ResizeObserver(()=>{map.resize();altoMappa=$('mw').clientHeight;}).observe($('mw'));
 function vuoto(){return{type:'FeatureCollection',features:[]};}
 function puntoLibero(l){dettaglio({t:'m',g:[l.lat,l.lng],n:'Punto sulla mappa',libero:true});}
 const el=h=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild;};
 // Osvaldo visto dall'alto: il muso e' in alto nel disegno, la mappa lo ruota verso la direzione di marcia
 const OSVALDO=`<div class="osv"><svg viewBox="0 0 60 118"><g stroke="#04342C" stroke-width="2.500" stroke-linejoin="round"><path d="M9 24L3 21V29L9 31ZM51 24L57 21V29L51 31Z" fill="#1F1E1D"/><path d="M12 40V17Q13 5 22 3H38Q47 5 48 17V40Z" fill="#fff"/><path d="M14 25Q30 13 46 25L44 36H16Z" fill="#2A4A5E"/><rect x="7" y="29" width="46" height="80" rx="7" fill="#fff"/><path d="M12 109V115H48V109" fill="none"/></g><path d="M15 9L21 6.500M45 9L39 6.500" stroke="#F2C14E" stroke-width="4" stroke-linecap="round"/><path d="M11 39Q30 31 49 39" fill="none" stroke="#C0392B" stroke-width="4"/><path d="M11 39V104M49 39V104" stroke="#C0392B" stroke-width="2.500"/><rect x="17" y="47" width="26" height="25" rx="2" fill="#1D3E63"/><path d="M30 47V72M17 59.500H43" stroke="#6C93BC" stroke-width="1.200"/><rect x="22" y="80" width="16" height="14" rx="3" fill="#D8D6CE" stroke="#888" stroke-width="1.500"/></svg></div>`;
+// Tra una posizione e l'altra il camper avanza alla sua velocita': un fotogramma alla volta, camper e mappa insieme
+let vis=null,arrivo=null;
+const giraVerso=(a,b,k)=>a+((b-a+540)%360-180)*k;
 function mostraPos(p,dir){if(!map)return;
- if(!mPos)mPos=new maplibregl.Marker({element:el(OSVALDO),rotationAlignment:'map',pitchAlignment:'map'}).setLngLat([p[1],p[0]]).addTo(map);
- mPos.setLngLat([p[1],p[0]]);if(dir!=null)mPos.setRotation(dir);
- if(segui&&guida&&!pizzico)map.easeTo({center:[p[1],p[0]],bearing:dir??map.getBearing(),zoom:zoomMio??(pos&&pos.v>22?14.2:15.6),pitch:40,padding:{top:$('mw').clientHeight*.35,bottom:0,left:0,right:0},duration:sim?500:1000,easing:t=>t});}
+ if(!mPos)mPos=new maplibregl.Marker({element:el(OSVALDO),rotationAlignment:'map',pitchAlignment:'map',subpixelPositioning:true}).setLngLat([p[1],p[0]]).addTo(map);
+ const g=giro&&guida&&!giro.fuori?giro:null;arrivo={p,dir,g,s:g?g.s:0,v:pos?pos.v:0,t:performance.now()};
+ if(!guida||!vis){vis={p,dir:dir??0,g,s:arrivo.s,z:map.getZoom(),t:performance.now()};mPos.setLngLat([p[1],p[0]]);if(dir!=null)mPos.setRotation(dir);}}
+function indiceDi(g,s,i){i=Math.min(i||0,g.P.length-2);while(i>0&&g.S[i]>s)i--;while(i<g.P.length-2&&g.S[i+1]<s)i++;return i;}
+function fotogramma(ora){requestAnimationFrame(fotogramma);if(!guida||!arrivo||!vis||!map||document.hidden)return;
+ const dt=Math.min(.1,Math.max(0,(ora-vis.t)/1000));vis.t=ora;const a=arrivo;
+ if(a.g){const g=a.g;if(vis.g!==g){vis.g=g;vis.s=a.s;vis.i=0;}
+  const meta=Math.min(g.tot,a.s+a.v*Math.min(2,(ora-a.t)/1000)),d=meta-vis.s;
+  if(Math.abs(d)>250)vis.s=meta;else{const passo=a.v*dt+(d-a.v*dt)*(1-Math.exp(-dt/.7));vis.s+=d>-25?Math.max(0,passo):passo;} // piccoli errori: rallenta, non torna indietro
+  vis.i=indiceDi(g,vis.s,vis.i);vis.p=avanti(g,vis.i,vis.s);
+  if(g.tot-vis.s>3)vis.dir=giraVerso(vis.dir,rotta(vis.p,avanti(g,vis.i,vis.s+14)),1-Math.exp(-dt/.25));
+ }else{vis.g=null;const k=1-Math.exp(-dt/.5);vis.p=[vis.p[0]+(a.p[0]-vis.p[0])*k,vis.p[1]+(a.p[1]-vis.p[1])*k];if(a.dir!=null)vis.dir=giraVerso(vis.dir,a.dir,k);}
+ mPos.setLngLat([vis.p[1],vis.p[0]]);mPos.setRotation(vis.dir);
+ if(segui&&!pizzico&&!dita){const z=zoomMio??(a.v>22?14.2:15.6),b=map.getBearing();
+  vis.z=map.getZoom()+(z-map.getZoom())*(1-Math.exp(-dt/.35));const pt=map.getPitch();
+  map.jumpTo({center:[vis.p[1],vis.p[0]],bearing:giraVerso(b,vis.dir,1-Math.exp(-dt/.5)),zoom:vis.z,pitch:pt+(40-pt)*(1-Math.exp(-dt/.4)),padding:{top:altoMappa*.35,bottom:0,left:0,right:0}});}}
+let altoMappa=600;requestAnimationFrame(fotogramma);
 function disegna(){if(!map||!map.getSource('via'))return;
  map.getSource('via').setData(giro?{type:'Feature',geometry:{type:'LineString',coordinates:giro.P.map(a=>[a[1],a[0]])},properties:{}}:vuoto());
  const linea=P=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:P.map(a=>[a[1],a[0]])}});
@@ -97,8 +115,9 @@ let calcolo=0,scelte=[];
 async function valhalla(che,corpo){const r=await fetch(VAL+che,{method:'POST',body:JSON.stringify(corpo),signal:AbortSignal.timeout(30000)}),j=await r.json();
  if(!r.ok)throw new Error(j.error_code===442?'nessuna strada adatta alle misure di Osvaldo':(j.error||r.status));return j;}
 const AUTO=()=>({...OSV,top_speed:90,use_tolls:op.noPedaggi?0:.5,use_highways:op.noAutostrade?0:1,use_tracks:0,exclude_unpaved:!op.sterrate});
+const giusto=t=>t.replace(/\bsinstra\b/gi,'sinistra').replace(/\beentra\b/g,'entra').replace(/\bEentra\b/g,'Entra').replace(/(^|[\s.])ntra\b/g,'$1entra').replace(/\. poi ([A-ZÈ])/g,(_,c)=>', poi '+c.toLowerCase());
 function costruisci(trip){const P=[],M=[],arrivi=[];
- trip.legs.forEach(l=>{const s=decodifica(l.shape),o=P.length?P.length-1:0;P.push(...(P.length?s.slice(1):s));l.maneuvers.forEach(m=>M.push({...m,a:m.begin_shape_index+o,b:m.end_shape_index+o}));l.o=o;arrivi.push(P.length-1);});
+ trip.legs.forEach(l=>{const s=decodifica(l.shape),o=P.length?P.length-1:0;P.push(...(P.length?s.slice(1):s));l.maneuvers.forEach(m=>{for(const k in m)if(typeof m[k]==='string')m[k]=giusto(m[k]);});l.maneuvers.forEach(m=>M.push({...m,a:m.begin_shape_index+o,b:m.end_shape_index+o}));l.o=o;arrivi.push(P.length-1);});
  const S=[0];for(let i=1;i<P.length;i++)S[i]=S[i-1]+dist(P[i-1],P[i]);
  const aut=new Uint8Array(P.length);M.forEach(m=>{if(m.highway)aut.fill(1,m.a,m.b);});
  let t=0;M.forEach(m=>{m.s=S[m.a];m.t0=t;t+=m.time*LENTO;});
@@ -194,21 +213,38 @@ async function caricaPoi(g){
   if(t==='f'){p.self=x[4];p.serv=x[5];}else if(t!=='m'){p.h=x[4];p.pag=x[5];p.sca=t!=='p'&&x[6];p.cam=t==='p'&&x[6];}
   ris.push(p);}
  ris.sort((a,b)=>a.s-b.s);g.poi=ris;g.velox.sort((a,b)=>a.s-b.s);g.velox=g.velox.filter((v,i,L)=>!i||v.s-L[i-1].s>60);}
+// deviazione vera: km in piu' per entrare e tornare sul percorso (conta sensi unici, spartitraffico e misure)
+async function deviazione(g,p){if(p.dev!==undefined)return;p.dev=null;const sa=Math.max(0,p.s-3000),sb=Math.min(g.tot,p.s+3000),in_=s=>{let i=0,j=g.S.length-1;while(i<j-1){const m=(i+j)>>1;if(g.S[m]<=s)i=m;else j=m;}return avanti(g,i,s);},L=a=>({lat:a[0],lon:a[1]});
+ try{const j=await valhalla('sources_to_targets',{sources:[L(in_(sa)),L(p.g)],targets:[L(p.g),L(in_(sb))],costing:'auto',costing_options:{auto:{...AUTO(),exclude_unpaved:false,use_tracks:.3}},units:'kilometers'});
+  const m=j.sources_to_targets,x=m[0][0].distance,y=m[1][1].distance;if(x==null||y==null){p.dev=99000;return;}
+  p.dev=Math.max(0,Math.round((x+y)*1000-(sb-sa)));p.sv=sa+x*1000;}catch(e){if(e instanceof TypeError||e.name==='TimeoutError')p.dev=undefined;}}
+const comodo=(p,max)=>p.dev!=null?p.dev<=max:p.d<=60;
+const vicinanza=p=>Math.max(0,(p.sv??p.s)-giro.s);
+let calcolaDev=false;
+async function deviazioni(){const g=giro;if(calcolaDev||!g||!g.poi.length)return;calcolaDev=true;try{
+ const av=g.poi.filter(p=>p.s>g.s+30&&p.t!=='m'),c=[];
+ // per ogni tipo va avanti finche' ne trova uno comodo, entro 40 km
+ for(const[t,n,max]of[['f',4,400],['d',2,10000],['c',2,10000],['p',5,800],['r',1,800]]){let k=0;for(const p of av){if(p.t!==t)continue;if(p.s>g.s+40000&&t!=='d'&&t!=='c')break;if(p.dev!=null){if(p.dev<=max)break;continue;}if(p.dev===undefined){c.push(p);if(++k>=n)break;}}}
+ c.push(...av.filter(p=>p.t==='f'&&p.self&&p.s<g.s+60000).sort((a,b)=>a.self-b.self).slice(0,4));
+ let n=0;for(const p of new Set(c)){if(p.dev!==undefined)continue;await deviazione(g,p);n++;if(giro!==g||n>=6)break;}
+ if(n&&giro===g){ultLista=0;aggiorna();}}finally{calcolaDev=false;}}
+setInterval(()=>{if(giro&&!document.hidden)deviazioni();},4000);
 const visibile=p=>p.t==='m'||(p.t==='d'?op.filtri.d:p.t==='r'?op.filtri.p:op.filtri[p.t]||(p.sca&&op.filtri.d));
 const titolo=p=>p.n||(p.cam?'Parcheggio per camper':NOMI[p.t]);
 function sotto(p){const a=[];if(p.t==='f')a.push(p.self?'self':'servito');else if(p.n)a.push(NOMI[p.t]);
  if(p.sca&&p.t!=='d')a.push('con scarico');
- if(p.d>300)a.push('a '+km(p.d)+' dalla strada');else if(!p.aut&&p.t!=='m')a.push(p.dx?'a destra':'a sinistra');
+ if(p.dev>=90000)a.push('non raggiungibile');else if(p.dev>150)a.push('deviazione '+km(p.dev));else if(p.d>60&&p.dev==null)a.push('a '+km(p.d)+' dalla strada');else if(!p.aut&&p.t!=='m')a.push(p.dx?'a destra':'a sinistra');
  if(p.aut&&p.d>300)a.push('serve uscire');
  if(p.t==='p')a.push(p.h?'altezza '+String(p.h).replace('.',',')+' m':'altezza non verificata');return a.join(' · ');}
 const prezzo=p=>{const x=p.self||p.serv;return x?x.toFixed(3).replace('.',',')+' €':'';};
-const riga=(p,i,eco)=>`<button class="r" data-i="${i}"><span class="b ${p.t}">${IC[p.t]}</span><span class="x"><span class="n" style="display:block">${esc(titolo(p))}</span><span class="s" style="display:block">${esc((eco?'il più economico · ':'')+sotto(p))}</span></span><span class="k">${km(p.s-giro.s)}${p.t==='f'?`<small>${prezzo(p)}</small>`:''}</span></button>`;
+const riga=(p,i,eco)=>`<button class="r" data-i="${i}"><span class="b ${p.t}">${IC[p.t]}</span><span class="x"><span class="n" style="display:block">${esc(titolo(p))}</span><span class="s" style="display:block">${esc((eco?'il più economico · ':'')+sotto(p))}</span></span><span class="k">${km(vicinanza(p))}${p.t==='f'?`<small>${prezzo(p)}</small>`:''}</span></button>`;
 let elenco2=false;
 function aggiornaLista(){const g=giro,av=g.poi.map((p,i)=>({p,i})).filter(o=>o.p.s>g.s+30&&visibile(o.p));
- const fu=av.filter(o=>o.p.t==='f'&&o.p.s<g.s+60000&&o.p.self);const eco=fu.length>1?fu.reduce((a,b)=>b.p.self<a.p.self?b:a).i:-1;
- let l;if(tutti||(guida&&elenco2))l=av.slice(0,80);else{const v={};l=av.filter(o=>{const c=o.p.t==='r'?'p':o.p.t;if(v[c])return false;return v[c]=1;});
+ const fu=av.filter(o=>o.p.t==='f'&&o.p.s<g.s+60000&&o.p.self&&comodo(o.p,1500));const eco=fu.length>1?fu.reduce((a,b)=>b.p.self<a.p.self?b:a).i:-1;
+ let l;if(tutti||(guida&&elenco2))l=av.slice(0,80);else{const v={};// per gasolio e parcheggi solo quelli davvero sulla strada; aree camper e scarichi anche fuori, con la deviazione scritta
+  l=av.filter(o=>{const c=o.p.t==='r'?'p':o.p.t;if(v[c]||o.p.dev>10000)return false;if((c==='f'&&!comodo(o.p,400))||(c==='p'&&(!comodo(o.p,800)||o.p.s>g.s+40000)))return false;return v[c]=1;});
   const e=av.find(o=>o.i===eco);if(e&&!l.includes(e)&&op.filtri.f){l.push(e);l.sort((a,b)=>a.p.s-b.p.s);}}
- $('mini').innerHTML=guida&&!elenco2?l.slice(0,6).map(o=>`<button class="mi" data-i="${o.i}" aria-label="${esc(titolo(o.p))}"><span class="b ${o.p.t}">${IC[o.p.t]}</span><span><b>${km(o.p.s-g.s)}</b>${o.p.t==='f'?`<small class="${o.i===eco?'eco':''}">${prezzo(o.p)}</small>`:''}</span></button>`).join(''):'';
+ $('mini').innerHTML=guida&&!elenco2?l.slice(0,6).map(o=>`<button class="mi" data-i="${o.i}" aria-label="${esc(titolo(o.p))}"><span class="b ${o.p.t}">${IC[o.p.t]}</span><span><b>${km(vicinanza(o.p))}</b>${o.p.t==='f'?`<small class="${o.i===eco?'eco':''}">${prezzo(o.p)}</small>`:''}${o.p.dev>150?`<small class="dv">devia ${km(o.p.dev)}</small>`:o.p.dev==null&&o.p.d>300?`<small class="dv">a ${km(o.p.d)} di lato</small>`:''}</span></button>`).join(''):'';
  const L=$('lista'),y=L.scrollTop;L.className=tutti?'tutti':guida?'':'corta';
  L.innerHTML=l.length?l.map(o=>riga(o.p,o.i,o.i===eco)).join(''):'<div class="tit" style="padding-bottom:14px">Nessuna sosta con questi filtri</div>';L.scrollTop=y;}
 $('mini').onclick=$('lista').onclick=e=>{const b=e.target.closest('[data-i]');if(b)dettaglio(giro.poi[b.dataset.i]);};
@@ -258,8 +294,8 @@ function aggiorna(){const g=giro;$('basso').hidden=!g;if(!g){document.body.class
  if($('via'))$('via').onclick=parti;
  if(!guida||Date.now()-ultLista>2500){ultLista=Date.now();filtri();aggiornaLista();disegnaPoi();}}
 async function sveglio(){try{if(guida&&!document.hidden)wl=await navigator.wakeLock.request('screen');}catch(e){}}
-function parti(){guida=true;zoomMio=null;elenco2=false;document.querySelectorAll('.maplibregl-compact-show').forEach(x=>{x.classList.remove('maplibregl-compact-show');x.removeAttribute('open');});scelte=[giro];ultTraf=Date.now();disegna();segui=true;sveglio();ultLista=0;parla('Si parte');if(!sim)avanza();aggiorna();if(sim)simula();}
-function ferma(){guida=false;meta=null;via=[];giro=null;scelte=[];tutti=false;calcolo++;if(sim&&sim.t){clearInterval(sim.t);sim.t=null;}try{wl&&wl.release();}catch(e){}wl=null;if(window.speechSynthesis&&!document.hidden){/* lascia finire la frase */}
+function parti(){guida=true;vis=null;zoomMio=null;elenco2=false;document.querySelectorAll('.maplibregl-compact-show').forEach(x=>{x.classList.remove('maplibregl-compact-show');x.removeAttribute('open');});scelte=[giro];ultTraf=Date.now();disegna();segui=true;sveglio();ultLista=0;parla('Si parte');if(!sim)avanza();aggiorna();if(sim)simula();}
+function ferma(){guida=false;vis=arrivo=null;meta=null;via=[];giro=null;scelte=[];tutti=false;calcolo++;if(sim&&sim.t){clearInterval(sim.t);sim.t=null;}try{wl&&wl.release();}catch(e){}wl=null;if(window.speechSynthesis&&!document.hidden){/* lascia finire la frase */}
  $('cerca').value='';disegna();aggiorna();if(map)map.easeTo({pitch:0,bearing:0,padding:{top:0,bottom:0,left:0,right:0}});}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){sveglio();if(!sim)collegaNoto();}else staccaBat();});
 function simula(){sim.s=0;let G=giro;sim.t=setInterval(()=>{if(!giro)return;if(G!==giro){G=giro;sim.s=0;}
@@ -284,7 +320,7 @@ async function vai(x){meta={n:x.n,s:x.s,g:x.g};via=[];$('cerca').value=x.n;rec=[
 const foglio=h=>{$('foglio').innerHTML=h;$('foglio').hidden=false;};const chiudi=()=>$('foglio').hidden=true;
 function dettaglio(p){const h=[];
  if(p.t==='f'){h.push(`<p>Gasolio self: <b>${p.self?p.self.toFixed(3).replace('.',',')+' €':'non indicato'}</b> · servito: <b>${p.serv?p.serv.toFixed(3).replace('.',',')+' €':'non indicato'}</b></p><p>Prezzi del Ministero del ${esc(indice?indice.prezzi.split('-').reverse().join('/'):'')}</p>`);}
- if(giro&&p.s!=null)h.push(`<p>Tra ${km(p.s-giro.s)} · ${p.d>300?'a '+km(p.d)+' dalla strada, in linea d\'aria':'lungo la strada'}${p.aut&&p.d>300?' · serve uscire dall\'autostrada':''}</p>`);
+ if(giro&&p.s!=null)h.push(`<p>Tra ${km(vicinanza(p))} · ${p.dev>=90000?'non raggiungibile con le misure di Osvaldo':p.dev>150?'deviazione di '+km(p.dev)+' in tutto, andata e ritorno':p.d>60&&p.dev==null?'a '+km(p.d)+' dalla strada, in linea d\'aria':'lungo la strada'}${p.aut&&p.d>300?' · serve uscire dall\'autostrada':''}</p>`);
  if(p.pag!=null)h.push(`<p>${p.pag?'A pagamento':'Gratuito'}</p>`);if(p.sca)h.push('<p>Carico/scarico presente</p>');if(p.cam)h.push('<p>I camper sono ammessi</p>');
  if('ch'.includes(p.t)||p.t==='p')h.push(p.h?`<p>Altezza massima ${String(p.h).replace('.',',')} m</p>`:'<p class="w">Altezza non verificata: attenzione alle sbarre</p>');
  const salvato=posti.findIndex(x=>dist(x.g,p.g)<30);

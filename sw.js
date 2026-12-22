@@ -1,4 +1,4 @@
-const V='naviga-3',BASE=['./','index.html','app.js','maplibre-gl.js','maplibre-gl.css','manifest.webmanifest','icon-192.png','icon-512.png','p/indice.json'];
+const V='naviga-5',BASE=['./','index.html','app.js','maplibre-gl.js','maplibre-gl.css','manifest.webmanifest','icon-192.png','icon-512.png','p/indice.json'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(BASE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('naviga-')&&x!==V&&x!=='naviga-mappa').map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 let n=0;
