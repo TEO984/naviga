@@ -84,7 +84,7 @@ async function tema(){const b=buio();if(b!==scuro||!tema.fatto){tema.fatto=true;
  try{const j=await stile(v);map.setStyle(j,{transformStyle:(p,n)=>({...n,sources:{...n.sources,...Object.fromEntries(MIEI.map(k=>[k,p.sources[k]]))},layers:[...n.layers,...p.layers.filter(l=>MIEI.includes(l.source))]})});scuroMappa=v;}catch(e){}finally{cambioT=false;}}
 let map=null,mPos,mMeta,dita=0,pizzico=false,zoomMio=null,zoomK=-1,incrocio=false;
 // vicino a una manovra la mappa si avvicina; resta vicina se subito dopo ce n'e' un'altra, poi torna com'era
-function zoomGuida(v){const base=zoomMio??(v>22?14.2:15.6),g=giro;if(!guida||!g||g.fuori){incrocio=false;return base;}
+function zoomGuida(v){const base=zoomMio??(v>22?15.2:16.6),g=giro;if(!guida||!g||g.fuori){incrocio=false;return base;}
  const m=g.M[g.k],p=g.M[g.k-1],d=m&&m.type!==8?m.s-g.s:1e9,A=g.aut[g.i],u=Math.max(v,6);
  incrocio=d<Math.max(120,u*(A?12:9))||!!p&&!p.salta&&p.type!==8&&g.s-p.s<30||incrocio&&d<Math.max(250,u*14);
  // piu' ci si avvicina piu' si ingrandisce; appena svoltato resta vicina per 30 m
@@ -203,7 +203,8 @@ async function attributi(g){try{let r=0;const ga=[];for(const l of g.legs){
    const p=e.weighted_grade||0;if(!e.tunnel&&!e.bridge&&p>8){r+=e.length;if(e.length>.1&&p>g.picco)g.picco=p;if(p>=10&&e.length>.2)g.ripidi.push({p,l:e.length,g:g.P[Math.floor((a+b)/2)]});}}}
   g.ripida=r;g.gall=ga.filter(([a,b])=>b-a>150);}catch(e){console.warn('attributi',e);}}
 // peso di una strada: minuti, piu' 4 minuti per ogni km oltre l'8%
-const peso=g=>g.tempo/60+g.ritardo/60+(op.salite?(g.ripida||0)*4:0);
+// una strada segnalata chiusa pesa un'ora nella scelta, ma non va scritta come traffico
+const peso=g=>g.tempo/60+g.ritardo/60+(g.chiusa?60:0)+(op.salite?(g.ripida||0)*4:0);
 async function calcola(ricalcolo){
  if(!pos){msg('Aspetto la posizione dal GPS…');return false;}
  const mio=++calcolo,punti=[{lat:pos.g[0],lon:pos.g[1]},...via.map(x=>({lat:x.g[0],lon:x.g[1]})),{lat:meta.g[0],lon:meta.g[1]}];
@@ -248,10 +249,10 @@ async function diagnosiT(){const k=op.tomtom,c=encodeURIComponent(k),st=[];
 let ultT=[],chiaveNuova=false;
 async function chiediT(b){ultT=[];if(/[^A-Za-z0-9_-]/.test(op.tomtom))throw new Error('chiave TomTom non accettata');const get=async(u,h)=>{if(contaT(0)>=2400)throw new Error('quota gratuita del mese quasi finita: traffico in pausa');contaT(1);const r=await fetch(u,{headers:h,signal:AbortSignal.timeout(15000)});ultT.push(r.status);return r;};
  const k=encodeURIComponent(op.tomtom);let r=null;
- if(op.ttNuovo!==true){r=await get(`https://api.tomtom.com/traffic/services/5/incidentDetails?key=${k}&bbox=${b}&fields=${encodeURIComponent('{incidents{type,geometry{type,coordinates},properties{iconCategory,delay}}}')}&language=it-IT&timeValidityFilter=present`);}
- if(!r||r.status===401||r.status===403){const r2=await get(`https://api.tomtom.com/maps/orbis/traffic/incidents/details?apiVersion=2&bbox=${b}&timeValidity=present`,{'TomTom-Api-Key':op.tomtom,Attributes:'incidents(type,geometry(type,coordinates),properties(iconCategory,delayInSeconds))'});if(r2.ok)op.ttNuovo=true;if(r2.ok||!r)r=r2;}
+ if(op.ttNuovo!==true){r=await get(`https://api.tomtom.com/traffic/services/5/incidentDetails?key=${k}&bbox=${b}&fields=${encodeURIComponent('{incidents{type,geometry{type,coordinates},properties{iconCategory,delay,from,to,startTime,endTime,lastReportTime,probabilityOfOccurrence,events{description}}}}')}&language=it-IT&timeValidityFilter=present`);}
+ if(!r||r.status===401||r.status===403){const r2=await get(`https://api.tomtom.com/maps/orbis/traffic/incidents/details?apiVersion=2&bbox=${b}&timeValidity=present`,{'TomTom-Api-Key':op.tomtom,Attributes:'incidents(type,geometry(type,coordinates),properties(iconCategory,delayInSeconds,from,to,startTime,endTime,lastReportTime,probabilityOfOccurrence,events(description)))','Accept-Language':'it-IT'});if(r2.ok)op.ttNuovo=true;if(r2.ok||!r)r=r2;}
  if(!r.ok)throw new Error(r.status===403||r.status===401?'chiave TomTom non accettata':r.status===429?'quota TomTom finita':'TomTom: errore '+r.status);
- return((await r.json()).incidents||[]).map(x=>{const p=x.properties||{};return{geometry:x.geometry,properties:{iconCategory:NOMIT[p.iconCategory]||+p.iconCategory||0,delay:p.delayInSeconds??p.delay??0}};});}
+ return((await r.json()).incidents||[]).map(x=>{const p=x.properties||{};return{geometry:x.geometry,properties:{iconCategory:NOMIT[p.iconCategory]||+p.iconCategory||0,delay:p.delayInSeconds??p.delay??0,da:p.from,a:p.to,inizio:p.startTime,fine:p.endTime,visto:p.lastReportTime,prob:p.probabilityOfOccurrence,che:(p.events||[]).map(e=>e.description).filter(Boolean).join(', ')}};});}
 const inCorso={};
 async function cellaTraffico(k){const c=codeC[k];if(c&&Date.now()-c.t<540000)return c.v;if(inCorso[k])return inCorso[k];const[y,x]=k.split('_').map(Number);
  return inCorso[k]=chiediT(`${x},${y},${x+1},${y+1}`).then(v=>{codeC[k]={t:Date.now(),v};return v;}).finally(()=>delete inCorso[k]);}
@@ -262,25 +263,33 @@ async function traffico(g,da,a){if(!op.tomtom)return;try{
  const sulla=c=>{const q=[c[1],c[0]],cy=Math.floor(q[0]*500),cx=Math.floor(q[1]*500);let m=null;for(let y=-1;y<2;y++)for(let x=-1;x<2;x++)for(const i of B.get((cy+y)*100000+cx+x)||[]){const z=sulTratto(g.P,i,q);if(!m||z.d<m.d)m={d:z.d,s:g.S[i]+z.t*(g.S[i+1]-g.S[i])};}return m&&m.d<30?m.s:null;};
  const visti=new Set(),tutte=[];(await Promise.all([...ks].map(cellaTraffico))).flat().forEach(x=>{const p=x.properties||{},c=x.geometry&&x.geometry.type==='LineString'?x.geometry.coordinates:null;if(!c||c.length<2)return;
   const h=c[0]+'|'+c.length+'|'+p.iconCategory;if(visti.has(h))return;visti.add(h);
-  const grave=p.delay>60||[1,8].includes(p.iconCategory);if(!grave)return;tutte.push(c);
+  const grave=p.delay>60||[1,8].includes(p.iconCategory);if(!grave||/^(risk_of|improbable)$/.test(p.prob||''))return;tutte.push(c);
   // tratto piu' lungo della coda che sta sulla mia strada e nel mio verso; il ritardo conta in proporzione
   const q=c.map(z=>[z[1],z[0]]),v=c.map(sulla);let tot=0,run=null,best=null;
   for(let i=1;i<c.length;i++){const l=dist(q[i-1],q[i]);tot+=l;const a=v[i-1],b=v[i],su=a!=null&&b!=null&&b>=a-5&&Math.abs(b-a-l)<Math.max(25,l*.35);
    if(su){if(!run)run={s:a,f:b,l:0};run.f=b;run.l+=l;if(!best||run.l>best.l)best=run;}else if(l>15)run=null;}
   if(!best||best.l<Math.min(120,tot*.6))return;
-  vie.push({s:best.s,f:best.f,rit:Math.round((p.delay||0)*Math.min(1,best.l/tot)),tipo:TIPI[p.iconCategory]||'Rallentamento',chiusa:p.iconCategory===8});});
- vie.sort((a,b)=>a.s-b.s);g.code=vie;g.intorno=tutte;g.ritardo=vie.filter(c=>c.f>g.s).reduce((t,c)=>t+c.rit+(c.chiusa?3600:0),0);g.traf=Date.now();trafErr='';
+  if(p.iconCategory===8&&best.l<Math.min(300,tot*.8))return; // rampa o strada laterale chiusa, non la mia
+  vie.push({p,s:best.s,f:best.f,rit:Math.round((p.delay||0)*Math.min(1,best.l/tot)),tipo:TIPI[p.iconCategory]||'Rallentamento',chiusa:p.iconCategory===8});});
+ // se nello stesso tratto c'e' una coda che si muove, la strada non e' chiusa del tutto; una chiusura vecchia di mesi puo' essere rimasta per errore
+ for(const c of vie)if(c.chiusa){const n=c.p.visto||c.p.inizio,vecchia=n&&Date.now()-Date.parse(n)>30*864e5;if(vecchia||vie.some(x=>!x.chiusa&&x.rit>0&&Math.min(x.f,c.f)-Math.max(x.s,c.s)>(c.f-c.s)*.5)){c.chiusa=false;c.dubbia=true;}c.tipo=c.dubbia?'Forse chiusa':'Segnalata chiusa';}
+ vie.sort((a,b)=>a.s-b.s);g.code=vie;g.intorno=tutte;g.ritardo=ritResta(g);g.chiusa=vie.some(c=>c.chiusa&&c.f>g.s);g.traf=Date.now();trafErr='';
  }catch(e){trafErr=e instanceof TypeError||e.name==='TimeoutError'?'traffico non raggiungibile':e.message;}}
 let ultTraf=0,proposta=0;
+const quando=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString('it-IT',{day:'numeric',month:'long',...(d.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})})+' alle '+d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});};
+function dettCoda(c){const p=c.p||{};return[p.che&&esc(p.che),(p.da||p.a)&&'Tra '+esc(p.da||'?')+' e '+esc(p.a||'?'),p.inizio&&'Dal '+quando(p.inizio),p.fine&&'Fino al '+quando(p.fine),p.visto&&'Ultima conferma: '+quando(p.visto),'Segnalazione di TomTom: può essere sbagliata, comandano i cartelli.'].filter(Boolean).join('<br>');}
+$('avvisi').onclick=e=>{const b=e.target.closest('[data-c]'),c=b&&giro&&giro.code[b.dataset.c];if(!c)return;foglio(`<h2>${c.tipo}</h2><p>${dettCoda(c)}</p><button class="btn" id="chi" style="width:100%;margin-top:12px">Chiudi</button>`);$('chi').onclick=chiudi;};
 async function controllaTraffico(){if(!guida||!op.tomtom||!giro||Date.now()-ultTraf<600000)return;ultTraf=Date.now();const g=giro,prima=g.ritardo;await traffico(g,g.s,g.s+80000);if(giro!==g||!guida)return;disegna();aggiorna();
- if(g.ritardo<600||via.length||Date.now()-proposta<900000)return;
- try{const j=await valhalla('route',{locations:[{lat:pos.g[0],lon:pos.g[1],...(pos.dir!=null?{heading:Math.round(pos.dir),heading_tolerance:60}:{})},{lat:meta.g[0],lon:meta.g[1]}],costing:'auto',costing_options:{auto:AUTO()},language:'it-IT',units:'kilometers',turn_lanes:true,alternates:2});
+ const ch=g.code.find(c=>c.chiusa&&c.f>g.s);
+ if((g.ritardo<600&&!ch)||via.length||Date.now()-proposta<900000)return;
+ try{const j=await valhalla('route',{locations:[{lat:pos.g[0],lon:pos.g[1],...(pos.dir!=null?{heading:Math.round(pos.dir),heading_tolerance:60}:{})},{lat:meta.g[0],lon:meta.g[1]}],costing:'auto',costing_options:{auto:AUTO()},language:'it-IT',units:'kilometers',turn_lanes:true,alternates:2,...(ch?{exclude_locations:Array.from({length:Math.min(20,Math.ceil((ch.f-ch.s)/150)+1)},(_,j,n=Math.min(20,Math.ceil((ch.f-ch.s)/150)+1))=>ch.s+(ch.f-ch.s)*(j+.5)/n).map(s=>{let i=0;while(i<g.S.length-2&&g.S[i+1]<s)i++;const q=avanti(g,i,s);return{lat:q[0],lon:q[1]};})}:{})});
   const L=[j.trip,...(j.alternates||[]).map(x=>x.trip)].map(costruisci);await Promise.all(L.map(x=>attributi(x).then(()=>traffico(x,0,80000))));L.sort((a,b)=>peso(a)-peso(b));
-  const resta=tempoResta(g)+ritResta(g),n=L[0],gua=resta-n.tempo-n.ritardo;if(giro!==g||!guida||gua<300)return;proposta=Date.now();
+  const resta=tempoResta(g)+ritResta(g),n=L[0],gua=resta-n.tempo-n.ritardo;if(giro!==g||!guida||(ch?n.chiusa:gua<300))return;proposta=Date.now();const diff=Math.round(-gua/60);
+  if(ch){parla('Più avanti la strada è segnalata chiusa. C\'è un\'alternativa');foglio(`<h2>Strada segnalata chiusa</h2><p>${dettCoda(ch)}</p><p>Alternativa: ${km(n.tot)} · ${diff>0?diff+' min in più':'stesso tempo o meno'} · ${salite(n)}</p><div class="g"><button class="btn" id="si">Cambia strada</button><button class="btn sec" id="chi">Resta qui</button></div>`);$('chi').onclick=chiudi;$('si').onclick=()=>{chiudi();if(guida&&giro===g)usa(n);};return;}
   parla('Traffico più avanti. C\'è una strada alternativa che fa risparmiare '+Math.round(gua/60)+' minuti');
   foglio(`<h2>Traffico: +${Math.round(g.ritardo/60)} min</h2><p>Strada alternativa: risparmi circa ${Math.round(gua/60)} min · ${km(n.tot)} · ${salite(n)}</p><div class="g"><button class="btn" id="si">Cambia strada</button><button class="btn sec" id="chi">Resta qui</button></div>`);
   $('chi').onclick=chiudi;$('si').onclick=()=>{chiudi();if(guida&&giro===g)usa(n);};}catch(e){console.warn(e);}}
-const ritResta=g=>g.code.filter(c=>c.f>g.s).reduce((t,c)=>t+c.rit+(c.chiusa?3600:0),0);
+const ritResta=g=>g.code.filter(c=>c.f>g.s).reduce((t,c)=>t+c.rit,0);
 function tempoResta(g){let c=g.M.findIndex(m=>m.s>g.s);c=c<0?g.M.length-1:Math.max(0,c-1);const M=g.M[c],l=g.S[M.b]-M.s;return Math.max(0,g.tempo-M.t0-(l>0?(g.s-M.s)/l*M.time*LENTO:0));}
 
 // ---------- soste lungo la strada ----------
@@ -396,21 +405,21 @@ function avvisi(){const g=giro,A=g.aut[g.i],v=g.velox.find(x=>x.s>g.s-20),d=v?v.
  if(d<(A?1200:600)&&!v.detto){v.detto=1;parla('Autovelox tra '+metri(Math.max(50,d))+(v.lim?', limite '+v.lim:''));}
  const c=g.code.find(x=>x.f>g.s),dc=c?c.s-g.s:1e9,h=[];
  if(d<(A?2000:1000))h.push(`<div class="av vx">Autovelox ${d<50?'qui':km(d)}${v.lim?' · limite '+v.lim:''}</div>`);
- if(c&&dc<30000)h.push(`<div class="av co">${c.tipo} ${dc<100?'qui':'tra '+km(dc)}${c.rit?' · +'+Math.max(1,Math.round(c.rit/60))+' min':''}</div>`);
- if(c&&dc<5000&&!c.detto){c.detto=1;parla(c.tipo+' tra '+metri(Math.max(50,dc)));}
+ if(c&&dc<30000)h.push(`<div class="av co" data-c="${g.code.indexOf(c)}">${c.tipo} ${dc<100?'qui':'tra '+km(dc)}${c.rit?' · +'+Math.max(1,Math.round(c.rit/60))+' min':''}</div>`);
+ if(c&&dc<5000&&!c.detto){c.detto=1;parla((c.dubbia?'Strada forse chiusa':c.chiusa?'Strada segnalata chiusa':c.tipo)+' tra '+metri(Math.max(50,dc)));}
  $('avvisi').innerHTML=h.join('');
  const l=g.lim[g.i],k=Math.round(pos.v*3.6);$('vel').innerHTML=(l?`<div class="lim">${l}</div>`:'')+`<div class="mia ${l&&k>l+3?'troppo':''}"><b>${k}</b>km/h</div>`;}
 let ultLista=0;
 function aggiorna(){const g=giro;$('basso').hidden=!g;if(!g){document.body.classList.remove('guida');$('mini').hidden=true;}$('vel').hidden=$('avvisi').hidden=!guida;mostraScelte();$('cerca').hidden=guida&&!modoTappa;$('man').hidden=!guida||modoTappa;mostraTappe();$('imp').hidden=guida;$('centra').hidden=guida&&segui&&zoomMio==null;if(!g)return;
  if(guida){const m=prossima(),d=m.s-g.s,n=dopo(g.M,g.k);$('man').innerHTML=freccia(m)+`<div class="x"><div class="m">${d<25?'Ora':km(d)}</div><div class="t">${esc(m.fare)}</div>${m.dove?`<div class="d">${esc(m.dove)}</div>`:''}${d<(g.aut[g.i]?2000:500)&&corsie(m)||(n&&n.d<2000?`<div class="p">${freccia(n.m)}<span>${n.d<25?'poi subito':'dopo '+km(n.d)}: ${esc(n.m.breve||n.m.dire||n.m.fare)}</span></div>`:'')}</div>`;}
- const rit=ritResta(g),resta=tempoResta(g)+rit,tr=trafErr&&op.tomtom?' · '+trafErr:g.traf?(rit>60?' · traffico +'+Math.round(rit/60)+' min':' · nessuna coda sulla strada'+(g.intorno&&g.intorno.length?' ('+g.intorno.length+' in zona)':'')):'';
- $('piede').innerHTML=`<div class="x"><b>${guida?'Arrivo '+ora(resta):durata(resta)}</b><br>${guida?'mancano '+km(g.tot-g.s)+' · '+durata(resta)+(rit>60?tr:''):km(g.tot)+(g.pedaggio?' · con pedaggio':' · senza pedaggio')+tr+'<br>'+salite(g)}</div>`+(guida?`<button class="btn sec" id="sos">${elenco2?'Mappa':'Soste'}</button><button class="btn sec" id="stop">Fine</button>`:'<button class="btn sec" id="stop">Annulla</button><button class="btn" id="via">Parti</button>');
+ const rit=ritResta(g),chi=!guida&&g.chiusa?' · un tratto è segnalato chiuso':'',resta=tempoResta(g)+rit,tr=trafErr&&op.tomtom?' · '+trafErr:g.traf?(rit>60?' · traffico +'+Math.round(rit/60)+' min':' · nessuna coda sulla strada'+(g.intorno&&g.intorno.length?' ('+g.intorno.length+' in zona)':'')):'';
+ $('piede').innerHTML=`<div class="x"><b>${guida?'Arrivo '+ora(resta):durata(resta)}</b><br>${guida?'mancano '+km(g.tot-g.s)+' · '+durata(resta)+(rit>60?tr:''):km(g.tot)+(g.pedaggio?' · con pedaggio':' · senza pedaggio')+(chi&&rit<=60?'':tr)+chi+'<br>'+salite(g)}</div>`+(guida?`<button class="btn sec" id="sos">${elenco2?'Mappa':'Soste'}</button><button class="btn sec" id="stop">Fine</button>`:'<button class="btn sec" id="stop">Annulla</button><button class="btn" id="via">Parti</button>');
  $('stop').onclick=ferma;if($('sos'))$('sos').onclick=()=>{elenco2=!elenco2;ultLista=0;aggiorna();};
  $('lista').hidden=$('filtri').hidden=guida&&!elenco2;$('mini').hidden=!guida||elenco2;document.body.classList.toggle('guida',guida);
  if($('via'))$('via').onclick=parti;
  if(!guida||Date.now()-ultLista>2500){ultLista=Date.now();filtri();aggiornaLista();disegnaPoi();}}
 async function sveglio(){try{if(guida&&!document.hidden)wl=await navigator.wakeLock.request('screen');}catch(e){}}
-function parti(){guida=true;vis=null;zoomMio=null;elenco2=false;document.querySelectorAll('.maplibregl-compact-show').forEach(x=>{x.classList.remove('maplibregl-compact-show');x.removeAttribute('open');});scelte=[giro];ultTraf=Date.now();disegna();segui=true;sveglio();ultLista=0;parla('Si parte');if(!sim)avanza();aggiorna();if(sim)simula();}
+function parti(){guida=true;vis=null;zoomMio=null;elenco2=false;document.querySelectorAll('.maplibregl-compact-show').forEach(x=>{x.classList.remove('maplibregl-compact-show');x.removeAttribute('open');});scelte=[giro];ultTraf=giro.chiusa?0:Date.now();disegna();segui=true;sveglio();ultLista=0;parla('Si parte');if(!sim)avanza();aggiorna();if(sim)simula();}
 function ferma(){guida=false;modoTappa=false;$('cerca').placeholder='Dove andiamo?';vis=arrivo=null;meta=null;via=[];giro=null;scelte=[];tutti=false;calcolo++;if(sim&&sim.t){clearInterval(sim.t);sim.t=null;}try{wl&&wl.release();}catch(e){}wl=null;if(window.speechSynthesis&&!document.hidden){/* lascia finire la frase */}
  $('cerca').value='';disegna();aggiorna();if(map)map.easeTo({pitch:0,bearing:0,padding:{top:0,bottom:0,left:0,right:0}});}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){sveglio();if(!sim)collegaNoto();}else staccaBat();});
