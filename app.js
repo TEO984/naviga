@@ -414,7 +414,7 @@ function aggiorna(){const g=giro;$('basso').hidden=!g;if(!g){document.body.class
  if(guida){const m=prossima(),d=m.s-g.s,n=dopo(g.M,g.k);$('man').innerHTML=freccia(m)+`<div class="x"><div class="m">${d<25?'Ora':km(d)}</div><div class="t">${esc(m.fare)}</div>${m.dove?`<div class="d">${esc(m.dove)}</div>`:''}${d<(g.aut[g.i]?2000:500)&&corsie(m)||(n&&n.d<2000?`<div class="p">${freccia(n.m)}<span>${n.d<25?'poi subito':'dopo '+km(n.d)}: ${esc(n.m.breve||n.m.dire||n.m.fare)}</span></div>`:'')}</div>`;}
  const rit=ritResta(g),chi=!guida&&g.chiusa?' · un tratto è segnalato chiuso':'',resta=tempoResta(g)+rit,tr=trafErr&&op.tomtom?' · '+trafErr:g.traf?(rit>60?' · traffico +'+Math.round(rit/60)+' min':' · nessuna coda sulla strada'+(g.intorno&&g.intorno.length?' ('+g.intorno.length+' in zona)':'')):'';
  $('piede').innerHTML=`<div class="x"><b>${guida?'Arrivo '+ora(resta):durata(resta)}</b><br>${guida?'mancano '+km(g.tot-g.s)+' · '+durata(resta)+(rit>60?tr:''):km(g.tot)+(g.pedaggio?' · con pedaggio':' · senza pedaggio')+(chi&&rit<=60?'':tr)+chi+'<br>'+salite(g)}</div>`+(guida?`<button class="btn sec" id="sos">${elenco2?'Mappa':'Soste'}</button><button class="btn sec" id="stop">Fine</button>`:'<button class="btn sec" id="stop">Annulla</button><button class="btn" id="via">Parti</button>');
- $('stop').onclick=ferma;if($('sos'))$('sos').onclick=()=>{elenco2=!elenco2;ultLista=0;aggiorna();};
+ $('stop').onclick=()=>guida?chiediFine():ferma();if($('sos'))$('sos').onclick=()=>{elenco2=!elenco2;ultLista=0;aggiorna();};
  $('lista').hidden=$('filtri').hidden=guida&&!elenco2;$('mini').hidden=!guida||elenco2;document.body.classList.toggle('guida',guida);
  if($('via'))$('via').onclick=parti;
  if(!guida||Date.now()-ultLista>2500){ultLista=Date.now();filtri();aggiornaLista();disegnaPoi();}}
@@ -445,6 +445,22 @@ async function vai(x){if(x.viaggio){meta=x.viaggio.meta;via=x.viaggio.via;$('cer
 
 // ---------- dettaglio, opzioni ----------
 const foglio=h=>{$('foglio').innerHTML=h;$('foglio').hidden=false;};const chiudi=()=>$('foglio').hidden=true;
+// ---------- conferme di uscita ----------
+function chiediFine(){foglio('<div id="ffine"></div><h2>Fermare la navigazione?</h2><p>Se tocchi per sbaglio, tra 10 secondi si continua da soli.</p><div class="g"><button class="btn sec" id="fine">Sì, ferma</button><button class="btn" id="chi">Continua</button></div>');
+ const q=$('ffine');$('chi').onclick=chiudi;$('fine').onclick=()=>{chiudi();ferma();};setTimeout(()=>{if($('ffine')===q&&!$('foglio').hidden)chiudi();},10000);}
+// il tasto indietro del telefono arriva qui invece di chiudere subito l'app: serve una voce in piu' nella cronologia
+const arma=()=>{if(history.state!=='dentro')history.pushState('dentro','');};
+addEventListener('pointerdown',e=>{if(!e.target.closest('#esci'))arma();},{capture:true});
+function chiediUscita(){foglio('<div id="fesci"></div><h2>Uscire da Naviga?</h2><p>Per uscire puoi anche premere di nuovo indietro.</p><div class="g"><button class="btn sec" id="esci">Esci</button><button class="btn" id="chi">Resta</button></div>');
+ $('chi').onclick=chiudi;$('esci').onclick=()=>{staccaBat();window.close();setTimeout(()=>msg('Premi ancora indietro per uscire',6),400);};}
+addEventListener('popstate',()=>{if(history.state==='dentro')return;
+ if(!$('foglio').hidden){if($('fesci')){history.back();return;}$('foglio').innerHTML='';chiudi();}
+ else if(!$('ris').hidden){$('ris').hidden=true;$('cerca').blur();if(modoTappa)fineTappa();}
+ else if(guida&&elenco2){elenco2=false;ultLista=0;aggiorna();}
+ else if(guida)chiediFine();
+ else if(giro)ferma();
+ else{chiediUscita();return;}
+ arma();});
 function dettaglio(p){const h=[];
  if(p.t==='f'){h.push(`<p>Gasolio self: <b>${p.self?p.self.toFixed(3).replace('.',',')+' €':'non indicato'}</b> · servito: <b>${p.serv?p.serv.toFixed(3).replace('.',',')+' €':'non indicato'}</b></p><p>Prezzo comunicato${p.q?' il '+esc(p.q.split('-').reverse().join('/')):' al Ministero'}</p>`);}
  if(giro&&p.s!=null)h.push(`<p>Ci arrivi tra <b>${km(vicinanza(p))}</b> · ${p.dev>=90000?'non raggiungibile con le misure di Osvaldo':p.dev>150?'andarci e tornare sulla strada allunga il viaggio di '+km(p.dev):p.d>60&&p.dev==null?'a '+km(p.d)+' dalla strada, in linea d\'aria':'lungo la strada'}${p.aut&&p.d>300?' · serve uscire dall\'autostrada':''}</p>`);
