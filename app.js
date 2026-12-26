@@ -170,7 +170,7 @@ function nuovaPos(g,v,dir,acc){ultimoGps=Date.now();const prima=pos,grezza=dir!=
 let calcolo=0,scelte=[];
 async function valhalla(che,corpo){const r=await fetch(VAL+che,{method:'POST',body:JSON.stringify(corpo),signal:AbortSignal.timeout(30000)}),j=await r.json();
  if(!r.ok)throw new Error(j.error_code===442?'nessuna strada adatta alle misure di Osvaldo':(j.error||r.status));return j;}
-const AUTO=()=>({...OSV,top_speed:90,use_tolls:op.noPedaggi?0:.5,use_highways:op.noAutostrade?0:1,use_tracks:0,exclude_unpaved:!op.sterrate});
+const AUTO=()=>({...OSV,top_speed:100,use_tolls:op.noPedaggi?0:.5,use_highways:op.noAutostrade?0:1,use_tracks:0,exclude_unpaved:!op.sterrate});
 const giusto=t=>t.replace(/\bsinstra\b/gi,'sinistra').replace(/\beentra\b/g,'entra').replace(/\bEentra\b/g,'Entra').replace(/(^|[\s.])ntra\b/g,'$1entra').replace(/\. poi ([A-ZÈ])/g,(_,c)=>', poi '+c.toLowerCase());
 // testi delle manovre: "fare" si legge grande e si dice a voce (senza nomi di vie), "dove" si legge soltanto
 const FARE={8:'prosegui dritto',9:'tieni la destra',10:'svolta a destra',11:'svolta stretto a destra',12:'fai inversione',13:'fai inversione',14:'svolta stretto a sinistra',15:'svolta a sinistra',16:'tieni la sinistra',17:'prendi lo svincolo dritto',18:'prendi lo svincolo a destra',19:'prendi lo svincolo a sinistra',20:'esci a destra',21:'esci a sinistra',22:'prosegui dritto',23:'tieni la destra',24:'tieni la sinistra',25:'immettiti sulla strada',28:'sali sul traghetto',29:'scendi dal traghetto',37:'immettiti a destra',38:'immettiti a sinistra'};
@@ -197,10 +197,11 @@ function costruisci(trip){const P=[],M=[],arrivi=[];
  return{P,S,M,aut,legs:trip.legs.map(l=>({shape:l.shape,o:l.o})),lim:new Uint8Array(P.length),arrivi:arrivi.map(i=>S[i]),tArr,tot:S[S.length-1],tempo:t,ripida:null,picco:0,ripidi:[],code:[],ritardo:0,s:0,i:0,k:0,fuori:0,detto:{},poi:[],velox:[],pedaggio:trip.summary.has_toll};}
 // limiti di velocita' e salite; in galleria e sui ponti la pendenza misura il monte, non la strada
 // velocita' vera di un camper: il servizio conta tutte le statali a 47 km/h, anche dove il limite e' 90
-const PASSO=[[90,76],[80,71],[70,65],[60,56],[50,46],[40,37],[30,28]],LIBERA={primary:[70,60,42],secondary:[62,50,36],tertiary:[50,42,30]};
+const PASSO=[[90,80],[80,76],[70,68],[60,58],[50,47],[40,38],[30,29]],LIBERA={primary:[70,60,42],secondary:[62,50,36],tertiary:[50,42,30]};
 function passo_(e){const L=e.speed_limit>0&&e.speed_limit<200?e.speed_limit:0,c=e.road_class,d=e.density||0,v=e.speed||40;
  if(e.use&&e.use!=='road')return v;
- if(c==='motorway'||c==='trunk')return L?Math.min(86,L*.95):Math.min(86,v);
+ if(c==='motorway')return Math.min(100,L||100); // Matteo: in autostrada 100, altrove i limiti (80 dove c'e' 90)
+ if(c==='trunk')return L?Math.min(86,L*.95):Math.min(86,v);
  if(!LIBERA[c])return v;
  return L?(PASSO.find(x=>L>=x[0])||[0,22])[1]*(d>=6?.88:1):LIBERA[c][d<3?0:d<5?1:2];}
 function mettiTempi(g,V){const T=[0];let k=0;for(let i=1;i<g.P.length;i++){while(k<g.M.length&&g.M[k].a<i){if(k)T[i-1]+=g.M[k].type===7||g.M[k].type===8?0:5;k++;}T[i]=T[i-1]+(g.S[i]-g.S[i-1])/((V[i-1]||40)/3.6);}
