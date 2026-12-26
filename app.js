@@ -380,8 +380,9 @@ let occupato=false;
 async function cambiaTappe(f){if(occupato){msg('Un attimo, sto ancora calcolando…');return false;}occupato=true;$('tappe').style.opacity=.5;const pm=meta,pv=[...via];f();let ok=false;try{ok=await calcola(guida);}finally{occupato=false;$('tappe').style.opacity='';}
  if(!meta)return false;if(ok){salvaViaggio();mostraTappe();if(!guida)inquadra();return true;}if(giro){meta=pm;via=pv;}mostraTappe();return false;}
 function mostraTappe(){const v=giro&&(!guida||elenco2);$('tappe').hidden=!v;if(!v)return;const g=giro,T=[...via,meta];
- $('tappe').innerHTML=(via.length?T.map((x,i)=>{const s=g.arrivi[i],t=g.tArr[i];return`<div class="ta"><span class="nu">${i+1}</span><span class="x"><b>${esc(x.n)}</b><small>${s!=null&&g.arrivi.length===T.length?km(Math.max(0,s-g.s))+(guida?'':' · '+durata(t)):''}</small></span>${i?`<button data-su="${i}" aria-label="Prima">↑</button>`:''}<button data-via="${i}" aria-label="Togli">✕</button></div>`;}).join(''):'')+`<button class="piut" data-piu="1">+ Aggiungi tappa</button>`;}
+ $('tappe').innerHTML=(via.length?T.map((x,i)=>{const s=g.arrivi[i],t=g.tArr[i];return`<div class="ta"><span class="nu">${i+1}</span><span class="x"><b>${esc(x.n)}</b><small>${s!=null&&g.arrivi.length===T.length?km(Math.max(0,s-g.s))+(guida?'':' · '+durata(t)):''}</small></span>${i?`<button data-su="${i}" aria-label="Prima">↑</button>`:''}<button data-via="${i}" aria-label="Togli">✕</button></div>`;}).join(''):'')+`<button class="piut" data-piu="1">+ Aggiungi tappa</button><button class="piut" data-dorm="1">Dove fermarsi all'arrivo</button>`;}
 $('tappe').onclick=e=>{const b=e.target.closest('button');if(!b)return;const T=[...via,meta];
+ if(b.dataset.dorm){dormire();return;}
  if(b.dataset.piu){modoTappa=true;$('cerca').hidden=false;$('man').hidden=true;$('cerca').value='';$('cerca').placeholder='Quale tappa aggiungo?';elenco([],true);$('cerca').focus();return;}
  if(b.dataset.via!=null)cambiaTappe(()=>{T.splice(+b.dataset.via,1);meta=T.pop();via=T;});
  if(b.dataset.su!=null)cambiaTappe(()=>{const i=+b.dataset.su;[T[i-1],T[i]]=[T[i],T[i-1]];meta=T.pop();via=T;});};
@@ -445,7 +446,7 @@ $('cerca').onfocus=()=>{if(!$('cerca').value)elenco([],true);};
 $('cerca').oninput=()=>{clearTimeout(ct);const q=$('cerca').value.trim();if(q.length<3){elenco([],true);return;}ct=setTimeout(()=>trova(q),450);};
 async function trova(q){const n=++cn;try{const p=pos?`&lat=${pos.g[0].toFixed(1)}&lon=${pos.g[1].toFixed(1)}`:'';
  const j=await(await fetch(`${FOTON}?q=${encodeURIComponent(q)}&limit=8${p}`,{signal:AbortSignal.timeout(15000)})).json();if(n!==cn)return;
- elenco(j.features.map(f=>{const x=f.properties,st=x.street?x.street+(x.housenumber?' '+x.housenumber:''):'';return{n:x.name||st||q,s:[x.name?st:'',x.city&&x.city!==x.name?x.city:'',x.county,x.country].filter(Boolean).join(', '),g:[f.geometry.coordinates[1],f.geometry.coordinates[0]]};}));}
+ elenco(j.features.map(f=>{const x=f.properties,st=x.street?x.street+(x.housenumber?' '+x.housenumber:''):'';return{n:x.name||st||q,s:[x.name?st:'',x.city&&x.city!==x.name?x.city:'',x.county,x.country].filter(Boolean).join(', '),g:[f.geometry.coordinates[1],f.geometry.coordinates[0]],...(f.properties.osm_key==='place'?{citta:f.properties.name}:{})};}));}
  catch(e){if(n===cn)msg('Ricerca non riuscita: manca la rete?');}}
 let voci=[];
 function elenco(l,casa){const vg=casa&&!meta?mem('viaggio'):null;voci=casa?(vg?[{n:'Riprendi: '+vg.meta.n,s:vg.via.length?'passando da '+vg.via.map(x=>x.n).join(', '):'Ultimo viaggio non finito',viaggio:vg}]:[]).concat(posti.map(x=>({...x,s:'Posto salvato',mio:1})),rec):l;$('ris').hidden=false;
@@ -453,7 +454,21 @@ function elenco(l,casa){const vg=casa&&!meta?mem('viaggio'):null;voci=casa?(vg?[
 $('ris').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;$('ris').hidden=true;$('cerca').blur();cn++;if(b.dataset.v!=='x')vai(voci[b.dataset.v]);else if(modoTappa)fineTappa();};
 async function vai(x){if(x.viaggio){meta=x.viaggio.meta;via=x.viaggio.via;$('cerca').value=meta.n;if(await calcola())inquadra();return;}
  if(modoTappa&&meta){fineTappa();if(await cambiaTappe(()=>aggiungi(x)))msg('Tappa aggiunta: '+x.n);return;}
- meta={n:x.n,s:x.s,g:x.g};via=[];$('cerca').value=x.n;rec=[meta,...rec.filter(r=>r.n!==x.n)].slice(0,8);mem('recenti',rec);if(await calcola()){salvaViaggio();inquadra();}}
+ meta={n:x.n,s:x.s,g:x.g,...(x.citta?{citta:x.citta}:{})};via=[];$('cerca').value=x.n;rec=[meta,...rec.filter(r=>r.n!==x.n)].slice(0,8);mem('recenti',rec);if(await calcola()){salvaViaggio();inquadra();if(x.citta)dormire(true);}}
+// ---------- dove fermarsi a destinazione: aree camper e parcheggi vicino alla meta ----------
+async function dormire(auto){const m=meta;if(!m)return;const c0=m.centro||m.g,nome=(m.citta||m.n).replace(/^.* · /,'');let l=[];
+ try{if(!indice)indice=await(await fetch('p/indice.json')).json();const ci=new Set(indice.celle),ks=new Set();for(const a of[-.07,0,.07])for(const b of[-.1,0,.1]){const k=Math.floor((c0[0]+a)*2)+'_'+Math.floor((c0[1]+b)*2);if(ci.has(k))ks.add(k);}
+  l=(await Promise.all([...ks].map(cella))).flat().filter(x=>x[0]==='c'||x[0]==='p').map(x=>({t:x[0],g:[x[1],x[2]],n:x[3],h:x[4],pag:x[5],sca:x[0]==='c'&&x[6],cam:x[0]==='p'&&x[6],m:dist(c0,[x[1],x[2]])}));
+ }catch(e){if(!auto)msg('Parcheggi non caricati: manca la rete?');return;}
+ if(meta!==m)return;
+ // aree camper e parcheggi dove i camper sono ammessi; i parcheggi normali solo se hanno un nome, mai con sbarre piu' basse di Osvaldo
+ const ok=p=>!p.h||p.h>=OSV.height,vic=(a,b)=>a.m-b.m,C=l.filter(p=>(p.t==='c'||p.cam)&&ok(p)&&p.m<8000).sort(vic).slice(0,6),N=l.filter(p=>p.t==='p'&&!p.cam&&p.n&&ok(p)&&p.m<2000).sort(vic).filter((p,i,L)=>!L.slice(0,i).some(q=>dist(p.g,q.g)<120)).slice(0,C.length>2?3:5);
+ if(!C.length&&!N.length){if(!auto)msg('Nessun parcheggio trovato vicino a '+nome);return;}
+ const T=[...C,...N],r=(p,i)=>{const a=[];if(p.n)a.push(p.t==='c'?'Area camper':'Parcheggio');if(p.pag!=null)a.push(p.pag?'a pagamento':'gratis');if(p.sca)a.push('carico/scarico');if(p.h)a.push('altezza '+String(p.h).replace('.',',')+' m');
+  return`<button class="r" data-d="${i}" style="padding-left:0;padding-right:0"><span class="b ${p.t==='c'||p.cam?'c':'p'}">${IC[p.t]}</span><span class="x"><span class="n" style="display:block">${esc(titolo(p))}</span><span class="s" style="display:block">${a.join(' · ')||'nessun dettaglio'}</span></span><span class="k">${km(p.m)}<small style="color:var(--tx2)">dal centro</small></span></button>`;};
+ foglio(`<h2>Dove vi fermate a ${esc(nome)}?</h2>${C.length?'<div class="tit" style="padding-left:0">Per camper</div>'+C.map(r).join(''):''}${N.length?'<div class="tit" style="padding-left:0">Altri parcheggi: camper non garantiti, occhio a sbarre e divieti</div>'+N.map((p,i)=>r(p,i+C.length)).join(''):''}<div class="g"><a class="btn sec" target="_blank" rel="noopener noreferrer" href="https://park4night.com/it/search?lat=${c0[0].toFixed(5)}&lng=${c0[1].toFixed(5)}&z=14">Park4night</a><button class="btn" id="chi">${m.centro?'Lascia così':'Vai in centro'}</button></div>`);
+ $('chi').onclick=chiudi;document.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{chiudi();const p=T[b.dataset.d];
+  if(await cambiaTappe(()=>{meta={n:titolo(p)+' · '+nome,s:NOMI[p.t],g:p.g,centro:c0,citta:nome};})){if(!guida)$('cerca').value=meta.n;msg('Destinazione: '+titolo(p)+', '+nome);}});}
 
 // ---------- dettaglio, opzioni ----------
 const foglio=h=>{$('foglio').innerHTML=h;$('foglio').hidden=false;};const chiudi=()=>$('foglio').hidden=true;
