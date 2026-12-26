@@ -196,12 +196,22 @@ function costruisci(trip){const P=[],M=[],arrivi=[];
  frasi(M);
  return{P,S,M,aut,legs:trip.legs.map(l=>({shape:l.shape,o:l.o})),lim:new Uint8Array(P.length),arrivi:arrivi.map(i=>S[i]),tArr,tot:S[S.length-1],tempo:t,ripida:null,picco:0,ripidi:[],code:[],ritardo:0,s:0,i:0,k:0,fuori:0,detto:{},poi:[],velox:[],pedaggio:trip.summary.has_toll};}
 // limiti di velocita' e salite; in galleria e sui ponti la pendenza misura il monte, non la strada
-async function attributi(g){try{let r=0;const ga=[];for(const l of g.legs){
-  const j=await valhalla('trace_attributes',{encoded_polyline:l.shape,costing:'auto',costing_options:{auto:{...AUTO(),exclude_unpaved:false,use_tracks:.5}},shape_match:'edge_walk',filters:{action:'include',attributes:['edge.speed_limit','edge.length','edge.weighted_grade','edge.tunnel','edge.bridge','edge.begin_shape_index','edge.end_shape_index']}});
+// velocita' vera di un camper: il servizio conta tutte le statali a 47 km/h, anche dove il limite e' 90
+const PASSO=[[90,76],[80,71],[70,65],[60,56],[50,46],[40,37],[30,28]],LIBERA={primary:[70,60,42],secondary:[62,50,36],tertiary:[50,42,30]};
+function passo_(e){const L=e.speed_limit>0&&e.speed_limit<200?e.speed_limit:0,c=e.road_class,d=e.density||0,v=e.speed||40;
+ if(e.use&&e.use!=='road')return v;
+ if(c==='motorway'||c==='trunk')return L?Math.min(86,L*.95):Math.min(86,v);
+ if(!LIBERA[c])return v;
+ return L?(PASSO.find(x=>L>=x[0])||[0,22])[1]*(d>=6?.88:1):LIBERA[c][d<3?0:d<5?1:2];}
+function mettiTempi(g,V){const T=[0];let k=0;for(let i=1;i<g.P.length;i++){while(k<g.M.length&&g.M[k].a<i){if(k)T[i-1]+=g.M[k].type===7||g.M[k].type===8?0:5;k++;}T[i]=T[i-1]+(g.S[i]-g.S[i-1])/((V[i-1]||40)/3.6);}
+ g.T=T;g.tempo=T[T.length-1];g.M.forEach(m=>m.t0=T[m.a]);g.tArr=g.arrivi.map(x=>{let i=0;while(i<g.S.length-1&&g.S[i]<x-.5)i++;return T[i];});}
+async function attributi(g){try{let r=0;const ga=[],V=new Float32Array(g.P.length);for(const l of g.legs){
+  const j=await valhalla('trace_attributes',{encoded_polyline:l.shape,costing:'auto',costing_options:{auto:{...AUTO(),exclude_unpaved:false,use_tracks:.5}},shape_match:'edge_walk',filters:{action:'include',attributes:['edge.speed_limit','edge.speed','edge.road_class','edge.density','edge.use','edge.length','edge.weighted_grade','edge.tunnel','edge.bridge','edge.begin_shape_index','edge.end_shape_index']}});
   for(const e of j.edges){const a=e.begin_shape_index+l.o,b=e.end_shape_index+l.o;if(e.speed_limit>0&&e.speed_limit<200)g.lim.fill(e.speed_limit,a,Math.max(b,a+1));
+   V.fill(passo_(e),a,Math.max(b,a+1));
    if(e.tunnel){const u=ga[ga.length-1];if(u&&g.S[a]-u[1]<100)u[1]=g.S[b];else ga.push([g.S[a],g.S[b]]);}
    const p=e.weighted_grade||0;if(!e.tunnel&&!e.bridge&&p>8){r+=e.length;if(e.length>.1&&p>g.picco)g.picco=p;if(p>=10&&e.length>.2)g.ripidi.push({p,l:e.length,g:g.P[Math.floor((a+b)/2)]});}}}
-  g.ripida=r;g.gall=ga.filter(([a,b])=>b-a>150);}catch(e){console.warn('attributi',e);}}
+  mettiTempi(g,V);g.ripida=r;g.gall=ga.filter(([a,b])=>b-a>150);}catch(e){console.warn('attributi',e);}}
 // peso di una strada: minuti, piu' 4 minuti per ogni km oltre l'8%
 // una strada segnalata chiusa pesa un'ora nella scelta, ma non va scritta come traffico
 const peso=g=>g.tempo/60+g.ritardo/60+(g.chiusa?60:0)+(op.salite?(g.ripida||0)*4:0);
@@ -290,7 +300,8 @@ async function controllaTraffico(){if(!guida||!op.tomtom||!giro||Date.now()-ultT
   foglio(`<h2>Traffico: +${Math.round(g.ritardo/60)} min</h2><p>Strada alternativa: risparmi circa ${Math.round(gua/60)} min · ${km(n.tot)} · ${salite(n)}</p><div class="g"><button class="btn" id="si">Cambia strada</button><button class="btn sec" id="chi">Resta qui</button></div>`);
   $('chi').onclick=chiudi;$('si').onclick=()=>{chiudi();if(guida&&giro===g)usa(n);};}catch(e){console.warn(e);}}
 const ritResta=g=>g.code.filter(c=>c.f>g.s).reduce((t,c)=>t+c.rit,0);
-function tempoResta(g){let c=g.M.findIndex(m=>m.s>g.s);c=c<0?g.M.length-1:Math.max(0,c-1);const M=g.M[c],l=g.S[M.b]-M.s;return Math.max(0,g.tempo-M.t0-(l>0?(g.s-M.s)/l*M.time*LENTO:0));}
+function tempoResta(g){if(g.T){const i=Math.min(g.i,g.T.length-2),l=g.S[i+1]-g.S[i];return Math.max(0,g.tempo-g.T[i]-(l>0?Math.max(0,Math.min(1,(g.s-g.S[i])/l)):0)*(g.T[i+1]-g.T[i]));}
+ let c=g.M.findIndex(m=>m.s>g.s);c=c<0?g.M.length-1:Math.max(0,c-1);const M=g.M[c],l=g.S[M.b]-M.s;return Math.max(0,g.tempo-M.t0-(l>0?(g.s-M.s)/l*M.time*LENTO:0));}
 
 // ---------- soste lungo la strada ----------
 async function cella(k){if(celle[k])return celle[k];const r=await fetch('p/'+k+'.json');if(!r.ok)throw new Error(k);return celle[k]=await r.json();}
